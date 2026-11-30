@@ -195,6 +195,12 @@ Two requests with the same request ID in one session are the same only when sche
 
 Treat `Turn` as a value. Methods that change state return a new `Turn` and leave the original unchanged. The store's held value changes only when it accepts a new value inside its critical section.
 
+<a id="admission-order"></a>
+
+**受理・会話順・revision（2026-11-29に利用者が決定） / Admission, conversation order and revision (decided by the user on 2026-11-29).** 応答の `revision` は原文版 `source_revision` です。session作成時は1で、user・assistant messageを一件追記するごとに1増えます。会話順は、storeがsession内で1から振る単調増加の連番 `Seq` で表します。`CreatedAt` は表示用で、順序の判定に使いません。turnの受理は一つの排他区間で行います。sessionの存在、同一request IDの再送、処理中turnの有無を順に確認し、turn・user message・revisionの値をすべて検証してから一度に書き込みます。同じIDの要求は処理中でも再送として扱い、busyにしません。拒否された要求は何も書き込みません。
+
+The response `revision` is the source revision, `source_revision`. It is 1 when a session is created and advances by one for each appended user or assistant message. Conversation order is a monotonically increasing per-session sequence number, `Seq`, assigned by the store from 1. `CreatedAt` is for display and never decides order. A turn is admitted inside one critical section: check that the session exists, then whether the request ID is a replay, then whether another turn is active. Build and validate the turn, user message and revision before writing them together. A request with the same ID is a replay even while its turn is active and is never busy. A refused request writes nothing.
+
 ### 失敗と競合の確認例 / Failure and race fixtures
 
 同じsession内の会話順は正本への追記順で決めます。時刻が同じでも順序を保持し、modelを履歴の絞り込み条件に使いません。失敗・取消の再送では、元のIDと同じpayloadなら元の終端状態を返します。訂正を有効にするには利用者が新IDで改めて送り、そのturnが完了する必要があります。遅延した旧turnの完了処理は新turnの実行枠を解放できません。枠の解放も対象turnのIDと状態を照合して行います。
