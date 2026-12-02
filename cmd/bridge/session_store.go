@@ -9,6 +9,8 @@ import (
 var (
 	ErrSessionNotFound = errors.New("session not found")
 	ErrSessionBusy     = errors.New("session has an active turn")
+	ErrExecutorFull    = errors.New("too many turns are waiting")
+	ErrTurnNotFound    = errors.New("turn not found")
 )
 
 type turnKey struct {
@@ -17,10 +19,11 @@ type turnKey struct {
 }
 
 type MemorySessionStore struct {
-	mu       sync.Mutex
-	sessions map[string]Session
-	turns    map[turnKey]Turn
-	messages map[string][]Message
+	mu         sync.Mutex
+	sessions   map[string]Session
+	turns      map[turnKey]Turn
+	messages   map[string][]Message
+	maxWaiting int
 }
 
 func NewMemorySessionStore() *MemorySessionStore {
@@ -29,6 +32,17 @@ func NewMemorySessionStore() *MemorySessionStore {
 		turns:    make(map[turnKey]Turn),
 		messages: make(map[string][]Message),
 	}
+}
+
+func NewMemorySessionStoreWithLimit(maxWaiting int) (*MemorySessionStore, error) {
+	if maxWaiting < 1 {
+		return nil, errors.New("waiting limit must be at least 1")
+	}
+
+	store := NewMemorySessionStore()
+	store.maxWaiting = maxWaiting
+
+	return store, nil
 }
 
 func (s *MemorySessionStore) Add(session Session) error {
@@ -80,6 +94,15 @@ func (s *MemorySessionStore) Messages(sessionID string) []Message {
 	return result
 }
 
+func (s *MemorySessionStore) GetTurn(sessionID string, requestID string) (Turn, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	turn, exists := s.turns[turnKey{SessionID: sessionID, RequestID: requestID}]
+
+	return turn, exists
+}
+
 type AdmitResult struct {
 	Turn     Turn
 	Message  Message
@@ -121,6 +144,18 @@ func (s *MemorySessionStore) AdmitTurn(
 		}
 	}
 
+	if s.maxWaiting > 0 {
+		waiting := 0
+		for _, turn := range s.turns {
+			if turn.State == TurnStateAccepted {
+				waiting++
+			}
+		}
+		if waiting >= s.maxWaiting {
+			return AdmitResult{}, ErrExecutorFull
+		}
+	}
+
 	turn, err := NewTurn(sessionID, request, now)
 
 	if err != nil {
@@ -154,4 +189,116 @@ func (s *MemorySessionStore) AdmitTurn(
 		Message:  message,
 		Revision: session.Revision,
 	}, nil
+}
+
+func (s *MemorySessionStore) StartGenerating(
+	sessionID string,
+	requestID string,
+) (GenerateRequest, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	key := turnKey{SessionID: sessionID, RequestID: requestID}
+	turn, exists := s.turns[key]
+	if !exists {
+		return GenerateRequest{}, ErrTurnNotFound
+	}
+
+	next, err := turn.WithState(TurnStateGenerating)
+
+	if err != nil {
+		return GenerateRequest{}, err
+	}
+
+	stored := s.messages[sessionID]
+	history := make([]Message, len(stored))
+	copy(history, stored)
+
+	s.turns[key] = next
+
+	return GenerateRequest{
+		ModelID:  turn.ModelID,
+		Messages: history,
+	}, nil
+}
+
+func (s *MemorySessionStore) CommitAnswer(
+	sessionID string,
+	requestID string,
+	result GenerateResult,
+	messageID string,
+	now time.Time,
+) (Turn, error) {
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	key := turnKey{SessionID: sessionID, RequestID: requestID}
+
+	turn, exists := s.turns[key]
+
+	if !exists {
+		return Turn{}, ErrTurnNotFound
+	}
+
+	saved, err := turn.WithState(TurnStateAnswerSaved)
+	if err != nil {
+		return Turn{}, err
+	}
+
+	compete, err := saved.WithState(TurnStateComplete)
+	if err != nil {
+		return Turn{}, err
+	}
+
+	message, err := NewMessage(
+		messageID,
+		sessionID,
+		"",
+		MessageRoleAssistant,
+		result.Content,
+		now,
+	)
+	if err != nil {
+		return Turn{}, err
+	}
+
+	session, exists := s.sessions[sessionID]
+	if !exists {
+		return Turn{}, ErrSessionNotFound
+	}
+
+	message.Seq = uint64(len(s.messages[sessionID])) + 1
+
+	session.Revision++
+
+	s.turns[key] = compete
+
+	s.messages[sessionID] = append(s.messages[sessionID], message)
+	s.sessions[sessionID] = session
+
+	return compete, nil
+}
+
+func (s *MemorySessionStore) FailTurn(
+	sessionID string,
+	requestID string,
+) (Turn, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	key := turnKey{SessionID: sessionID, RequestID: requestID}
+	turn, exists := s.turns[key]
+	if !exists {
+		return Turn{}, ErrTurnNotFound
+	}
+
+	failed, err := turn.WithState(TurnStateFailed)
+	if err != nil {
+		return Turn{}, err
+	}
+
+	s.turns[key] = failed
+
+	return failed, nil
 }
