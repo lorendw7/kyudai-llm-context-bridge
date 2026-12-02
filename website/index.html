@@ -51,12 +51,12 @@
               <a href="https://github.com/lorendw7/kyudai-llm-context-bridge/blob/main/PLAN.md">View plan <span aria-hidden="true">↗</span></a>
             </div>
             <div class="status-item">
-              <h3>L1–L3, L4-1 to L4-3 verified <time datetime="2026-11-20">2026-11-20</time></h3>
-              <p>The local API authenticates callers and manages in-memory session metadata. Turn states, allowed transitions and duplicate-request checks pass their tests.</p>
+              <h3>L1–L3, L4-1 to L4-4 verified <time datetime="2026-12-02">2026-12-02</time></h3>
+              <p>The local API authenticates callers and manages in-memory session metadata. Turn states, allowed transitions and duplicate-request checks pass their tests. Concurrent requests to one session are admitted atomically in memory, verified with the race detector.</p>
             </div>
             <div class="status-item">
-              <h3><a href="#prototype">Next milestone · L4-4</a></h3>
-              <p>Admit concurrent requests atomically, then use simulated models to test A → B → A in one session. Quality and token savings remain unmeasured.</p>
+              <h3><a href="#prototype">Next milestone · L4-5</a></h3>
+              <p>Run admitted turns through an executor with bounded concurrency, then use simulated models to test A → B → A in one session. Quality and token savings remain unmeasured.</p>
             </div>
           </aside>
         </div>

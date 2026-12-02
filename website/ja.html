@@ -51,12 +51,12 @@
               <a href="https://github.com/lorendw7/kyudai-llm-context-bridge/blob/main/PLAN.md">計画を見る <span aria-hidden="true">↗</span></a>
             </div>
             <div class="status-item">
-              <h3>L1–L3、L4-1〜L4-3 検証済み <time datetime="2026-11-20">2026-11-20</time></h3>
-              <p>ローカルAPIは呼び出し側を認証し、メモリ内のセッション情報を管理します。ターンの状態、許される遷移、重複要求の判定はテストを通過しています。</p>
+              <h3>L1–L3、L4-1〜L4-4 検証済み <time datetime="2026-12-02">2026-12-02</time></h3>
+              <p>ローカルAPIは呼び出し側を認証し、メモリ内のセッション情報を管理します。ターンの状態、許される遷移、重複要求の判定はテストを通過しています。同じセッションへの同時要求はメモリ上で原子的に受理され、競合検出器で検証済みです。</p>
             </div>
             <div class="status-item">
-              <h3><a href="#prototype">次の到達点（L4-4）</a></h3>
-              <p>同時に届いた要求を原子的に受理し、その後、模擬モデルで同じセッションの A → B → A を検証します。品質とトークン削減量は未測定です。</p>
+              <h3><a href="#prototype">次の到達点（L4-5）</a></h3>
+              <p>受理したターンを同時実行数に上限のあるexecutorで処理し、その後、模擬モデルで同じセッションの A → B → A を検証します。品質とトークン削減量は未測定です。</p>
             </div>
           </aside>
         </div>

@@ -1,12 +1,12 @@
 # 作業計画 / Plan
 
-更新 / Updated: 2026-11-27 (Asia/Tokyo)。本書だけが作業・進捗の一覧です。他の文書は設計・学習資料です。 / This is the sole action and progress checklist. Other documents contain design and learning references.
+更新 / Updated: 2026-12-02 (Asia/Tokyo)。本書だけが作業・進捗の一覧です。他の文書は設計・学習資料です。 / This is the sole action and progress checklist. Other documents contain design and learning references.
 
-## 現在の受入 / Current acceptance (2026-11-13)
+## 現在の受入 / Current acceptance (2026-12-02)
 
-L1–L3とL4-1〜L4-3は受入済みです。次はS1のL4-4で、[同時要求の原子的な受理](#l4-entry)を扱います。S1の受入には同一sessionでのfake A → B → Aと失敗時の検証が必要です。56回の学習順は[学習ルート](#teaching-route)、未決の設計事項は[構成設計](docs/architecture.md#open-questions)を参照します。
+L1–L3とL4-1〜L4-4は受入済みです（[L4-4の記録](#l4-entry)）。次はS1のL4-5で、[学習ルート](#teaching-route)のexecutorの回です。S1の受入には同一sessionでのfake A → B → Aと失敗時の検証が必要です。56回の学習順は[学習ルート](#teaching-route)、未決の設計事項は[構成設計](docs/architecture.md#open-questions)を参照します。
 
-L1–L3 and L4-1 to L4-3 are accepted. Continue in S1 at L4-4 with [atomic admission of concurrent requests](#l4-entry). S1 acceptance requires fake A → B → A in one session and verification of failure behavior. See the [learning route](#teaching-route) for the 56-lesson sequence and the [architecture](docs/architecture.md#open-questions) for open design questions.
+L1–L3 and L4-1 to L4-4 are accepted ([L4-4 record](#l4-entry)). Continue in S1 at L4-5, the executor lesson in the [learning route](#teaching-route). S1 acceptance requires fake A → B → A in one session and verification of failure behavior. See the [learning route](#teaching-route) for the 56-lesson sequence and the [architecture](docs/architecture.md#open-questions) for open design questions.
 
 2026-11-27に計画を再編しました。利用者の報告によると、教員の方針は「まずcommandlineとAPIで検証し、検証の後にUIを加える」です。S4は[CLI](docs/cli.md)と他の人のprogramからの利用、研究UIはS7です。各段階に安全の回を加え、授業は56回になりました。受入済みのcodeは変わらず、次はL4-4のままです。
 
@@ -258,11 +258,15 @@ Introduce abstractions in the lesson where a real boundary appears, such as an e
 
 <a id="l4-entry"></a>
 
-### 次の演習 · L4-4 / Next exercise · L4-4
+### 受入済みの演習 · L4-4 / Accepted exercise · L4-4
 
 **問い / Question.** 同じsessionに同じrequest IDの要求が32個同時に届きました。受理されるturnとuser messageはそれぞれ何個でしょうか。別のrequest IDの要求が同時に届いたらどうなるでしょうか。 / Thirty-two requests with the same request ID reach one session at once. How many turns and user messages are admitted? What happens to a request with a different ID arriving at the same time?
 
 **今回の決定と実装 / Decision and change.** 「`revision` の意味」と「会話順の表現」は2026-11-29に決定済みです（[契約](docs/contracts.md#admission-order)）。次に、要求記録・user message・`accepted` を一度に登録するstore操作を書きます。正確な型とmethodの形は授業の始めに決め、assistantがそれに合わせてtestを書きます。受入は[学習ルート](#teaching-route)のL4-4の行です。 / "Meaning of the response `revision`" and "representation of conversation order" were settled on 2026-11-29 (see the [contract](docs/contracts.md#admission-order)). Next, the user writes the store operation that admits the request record, user message and `accepted` together. The exact type and method shapes are agreed at the start of the lesson, and the assistant writes tests to match. Acceptance is the L4-4 row of the [learning route](#teaching-route).
+
+**形の合意（2026-12-02、利用者がassistantの提案A–Gを全て承認） / Agreed shapes (2026-12-02, the user approved all of the assistant's proposals A–G).** A：turnとmessageは `MemorySessionStore` に置き、既存の `mu` 一つで守る。B：`AdmitTurn(sessionID string, request CreateTurnRequest, messageID string, now time.Time) (AdmitResult, error)`。message IDは排他区間の外で作り、再送なら捨てる。C：`AdmitResult{Turn, Message, Revision, Replayed}`。D：`ErrSessionNotFound` と `ErrSessionBusy` を追加し、変更payloadは `ErrTurnRequestConflict`。E：`Message` に `Seq uint64` を追加。F：終端でない全状態（`recovery_required` を含む）を処理中とみなす。G：所有者確認はhandlerが行い、storeはPrincipalを知らない。testが状態を読むため、copyを返す `Messages(sessionID) []Message` もassistantが提案した。testは [turn_admit_test.go](cmd/bridge/turn_admit_test.go)（assistant作成）で、本人の実装までcompileしない。状態を進めるstore操作がないため、Fと終端後の新規受理はL4-5で検証する。 / A: turns and messages live in `MemorySessionStore` under the existing `mu`. B: `AdmitTurn(sessionID string, request CreateTurnRequest, messageID string, now time.Time) (AdmitResult, error)`; the message ID is generated outside the critical section and discarded on replay. C: `AdmitResult{Turn, Message, Revision, Replayed}`. D: add `ErrSessionNotFound` and `ErrSessionBusy`; a changed payload returns `ErrTurnRequestConflict`. E: add `Seq uint64` to `Message`. F: every non-terminal state, including `recovery_required`, counts as active. G: the handler checks ownership, and the store does not know the Principal. So that tests can read state, the assistant also proposed `Messages(sessionID) []Message`, which returns a copy. The tests are in [turn_admit_test.go](cmd/bridge/turn_admit_test.go) (assistant-written) and compiled once the user's implementation existed. With no store operation that advances a turn yet, F and admission after a terminal state are verified in L4-5.
+
+**受入（2026-12-02） / Acceptance (2026-12-02).** 本人が `Message.Seq`、`ErrSessionNotFound`・`ErrSessionBusy`、`turnKey` と保存領域、`Messages`、`AdmitResult`、`AdmitTurn` を書いた（assistantは会話内の参考code・解説、利用者が入力）。途中で `defer s.mu.Lock()` による自己deadlockが起き、testの停止から原因を学んだ。assistantは引数検証のtestが再送経路を通っていた誤りを自ら修正した。作業tree（基点 `a76f09f`）、Windows Go 1.26.0で `go vet ./...` と `go test -race ./... -count=3 -timeout=120s` が成功。並行testは32件の同一IDと1件の別IDを20回実行し、どちらのIDが勝つかを仮定しない。利用者の端末では一度ThreadSanitizerが影のmemoryを確保できず（Windows error 87）testが始まらなかったが、これはcodeの失敗ではなく、別shellの再実行で成功した。本人は再送を先に調べる理由、書込みを最後に置く理由（半端なdataを残さない原子性）、sliceをcopyする理由（lockを迂回した変更を防ぐ）を自分の言葉で説明した。 / The user wrote `Message.Seq`, `ErrSessionNotFound` and `ErrSessionBusy`, `turnKey` and the storage fields, `Messages`, `AdmitResult` and `AdmitTurn` (the assistant gave reference code and explanation in chat; the user typed it). A self-deadlock from `defer s.mu.Lock()` occurred, and the user learned the cause from the hanging test. The assistant corrected its own tests, where argument-validation cases had taken the replay path. On the working tree (base `a76f09f`) with Windows Go 1.26.0, `go vet ./...` and `go test -race ./... -count=3 -timeout=120s` passed. The concurrency test runs 32 identical-ID requests and one different-ID request for 20 rounds without assuming which ID wins. In the user's terminal ThreadSanitizer once failed to reserve shadow memory (Windows error 87) before any test ran; this was not a code failure, and a rerun in another shell passed. The user explained in their own words why replay is checked first, why writes come last (atomicity: no half-written data) and why the slice is copied (to prevent changes that bypass the lock).
 
 ### 過去の受入記録 / Historical acceptance records
 

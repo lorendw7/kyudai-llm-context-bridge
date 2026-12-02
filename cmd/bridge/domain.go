@@ -66,6 +66,7 @@ const (
 type Message struct {
 	ID        string
 	SessionID string
+	Seq       uint64
 	UserID    string
 	Role      MessageRole
 	Content   string
