@@ -7,7 +7,7 @@ import (
 )
 
 // allowedTurnTransitions mirrors the state diagram in
-// docs/contracts.md#turn-states. It is written independently of the
+// PLAN.md#turn-states. It is written independently of the
 // implementation so the test fails if either drifts from the contract.
 var allowedTurnTransitions = map[TurnState][]TurnState{
 	TurnStateAccepted: {

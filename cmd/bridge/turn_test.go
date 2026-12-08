@@ -2,7 +2,7 @@ package main
 
 import "testing"
 
-// The eight canonical turn-state names from docs/contracts.md#turn-states.
+// The eight canonical turn-state names from PLAN.md#turn-states.
 // They are written as string literals on purpose: the test must compile and
 // report each missing state by name before the constants exist.
 var canonicalTurnStates = []string{

@@ -1,4 +1,4 @@
-/* Independent warm palette with the user-selected canvas; see docs/design.md. */
+/* Independent warm palette with the user-selected canvas; palette values live in this file. */
 :root {
   color-scheme: only light;
   --accent: #783b51;
