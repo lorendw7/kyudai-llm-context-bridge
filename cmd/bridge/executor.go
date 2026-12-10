@@ -14,9 +14,12 @@ type Executor struct {
 	client ModelClient
 	queue  chan turnKey
 
-	mu     sync.Mutex
-	closed bool
-	wg     sync.WaitGroup
+	generationTimeout time.Duration
+
+	mu      sync.Mutex
+	closed  bool
+	cancels map[turnKey]context.CancelFunc
+	wg      sync.WaitGroup
 }
 
 func (e *Executor) work() {
@@ -28,12 +31,27 @@ func (e *Executor) work() {
 }
 
 func (e *Executor) run(key turnKey) {
-	request, err := e.store.StartGenerating(key.SessionID, key.RequestID)
+	deadline := time.Now().Add(e.generationTimeout)
+	ctx, cancel := context.WithDeadline(context.Background(), deadline)
+	defer cancel()
+
+	e.mu.Lock()
+	e.cancels[key] = cancel
+	e.mu.Unlock()
+
+	defer func() {
+		e.mu.Lock()
+		delete(e.cancels, key)
+		e.mu.Unlock()
+	}()
+
+	request, err := e.store.StartGenerating(key.SessionID, key.RequestID, deadline)
+
 	if err != nil {
 		return
 	}
 
-	result, err := e.client.Generate(context.Background(), request)
+	result, err := e.client.Generate(ctx, request)
 	if err != nil {
 		e.store.FailTurn(key.SessionID, key.RequestID)
 		return
@@ -63,6 +81,7 @@ func NewExecutor(
 	store *MemorySessionStore,
 	client ModelClient,
 	workers int,
+	generationTimeout time.Duration,
 ) (*Executor, error) {
 	if store == nil {
 		return nil, errors.New("store is required")
@@ -76,14 +95,20 @@ func NewExecutor(
 		return nil, errors.New("at least one worker is required")
 	}
 
+	if generationTimeout <= 0 {
+		return nil, errors.New("generation timeout must be positive")
+	}
+
 	if store.maxWaiting < 1 {
 		return nil, errors.New("store must have a waiting limit")
 	}
 
 	e := &Executor{
-		store:  store,
-		client: client,
-		queue:  make(chan turnKey, store.maxWaiting),
+		store:             store,
+		client:            client,
+		queue:             make(chan turnKey, store.maxWaiting),
+		generationTimeout: generationTimeout,
+		cancels:           make(map[turnKey]context.CancelFunc),
 	}
 
 	for i := 0; i < workers; i++ {
@@ -123,4 +148,26 @@ func (e *Executor) Close() {
 	e.mu.Unlock()
 
 	e.wg.Wait()
+}
+
+func (e *Executor) Cancel(sessionID string, requestID string) (Turn, error) {
+	turn, err := e.store.CancelTurn(sessionID, requestID)
+
+	if err != nil {
+		return Turn{}, err
+	}
+
+	if turn.State == TurnStateCancelled {
+		key := turnKey{SessionID: sessionID, RequestID: requestID}
+
+		e.mu.Lock()
+		cancel, running := e.cancels[key]
+		e.mu.Unlock()
+
+		if running {
+			cancel()
+		}
+	}
+
+	return turn, nil
 }

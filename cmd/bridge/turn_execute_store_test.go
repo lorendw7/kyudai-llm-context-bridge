@@ -6,7 +6,7 @@ package main
 //	func NewMemorySessionStoreWithLimit(maxWaiting int) (*MemorySessionStore, error)
 //	var ErrExecutorFull, ErrTurnNotFound error
 //	func (s *MemorySessionStore) GetTurn(sessionID, requestID string) (Turn, bool)
-//	func (s *MemorySessionStore) StartGenerating(sessionID, requestID string) (GenerateRequest, error)
+//	func (s *MemorySessionStore) StartGenerating(sessionID, requestID string, deadline time.Time) (GenerateRequest, error) // deadline added in L4-6
 //	func (s *MemorySessionStore) CommitAnswer(sessionID, requestID string,
 //		result GenerateResult, messageID string, now time.Time) (Turn, error)
 //	func (s *MemorySessionStore) FailTurn(sessionID, requestID string) (Turn, error)
@@ -97,7 +97,7 @@ func TestWaitingLimitDoesNotRefuseReplayOrHideBusy(t *testing.T) {
 func TestGeneratingTurnNoLongerCountsAsWaiting(t *testing.T) {
 	store := newLimitedAdmitStore(t, 1, "s1", "s2")
 	mustAdmit(t, store, "s1", "r1")
-	if _, err := store.StartGenerating("s1", "r1"); err != nil {
+	if _, err := store.StartGenerating("s1", "r1", syntheticDeadline); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.AdmitTurn("s2", syntheticAdmitRequest("r1"), "m2", syntheticAdmitTime); err != nil {
@@ -126,7 +126,7 @@ func TestStartGeneratingReturnsHistorySnapshot(t *testing.T) {
 	store := newLimitedAdmitStore(t, 2, "s1")
 	admitted := mustAdmit(t, store, "s1", "r1")
 
-	request, err := store.StartGenerating("s1", "r1")
+	request, err := store.StartGenerating("s1", "r1", syntheticDeadline)
 	if err != nil {
 		t.Fatalf("StartGenerating: %v", err)
 	}
@@ -147,17 +147,17 @@ func TestStartGeneratingReturnsHistorySnapshot(t *testing.T) {
 func TestStartGeneratingRefusesWrongStateOrUnknownTurn(t *testing.T) {
 	store := newLimitedAdmitStore(t, 2, "s1")
 	mustAdmit(t, store, "s1", "r1")
-	if _, err := store.StartGenerating("s1", "r1"); err != nil {
+	if _, err := store.StartGenerating("s1", "r1", syntheticDeadline); err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err := store.StartGenerating("s1", "r1"); !errors.Is(err, ErrInvalidTurnTransition) {
+	if _, err := store.StartGenerating("s1", "r1", syntheticDeadline); !errors.Is(err, ErrInvalidTurnTransition) {
 		t.Fatalf("second StartGenerating: err = %v; want ErrInvalidTurnTransition", err)
 	}
-	if _, err := store.StartGenerating("s1", "missing"); !errors.Is(err, ErrTurnNotFound) {
+	if _, err := store.StartGenerating("s1", "missing", syntheticDeadline); !errors.Is(err, ErrTurnNotFound) {
 		t.Fatalf("unknown request: err = %v; want ErrTurnNotFound", err)
 	}
-	if _, err := store.StartGenerating("missing", "r1"); !errors.Is(err, ErrTurnNotFound) {
+	if _, err := store.StartGenerating("missing", "r1", syntheticDeadline); !errors.Is(err, ErrTurnNotFound) {
 		t.Fatalf("unknown session: err = %v; want ErrTurnNotFound", err)
 	}
 }
@@ -165,7 +165,7 @@ func TestStartGeneratingRefusesWrongStateOrUnknownTurn(t *testing.T) {
 func TestCommitAnswerAppendsAssistantMessageAndCompletes(t *testing.T) {
 	store := newLimitedAdmitStore(t, 2, "s1")
 	mustAdmit(t, store, "s1", "r1")
-	if _, err := store.StartGenerating("s1", "r1"); err != nil {
+	if _, err := store.StartGenerating("s1", "r1", syntheticDeadline); err != nil {
 		t.Fatal(err)
 	}
 	answerTime := syntheticAdmitTime.Add(time.Minute)
@@ -214,7 +214,7 @@ func TestCommitAnswerOnlyFromGeneratingAndWritesNothingOtherwise(t *testing.T) {
 	t.Run("already complete", func(t *testing.T) {
 		store := newLimitedAdmitStore(t, 2, "s1")
 		mustAdmit(t, store, "s1", "r1")
-		store.StartGenerating("s1", "r1")
+		store.StartGenerating("s1", "r1", syntheticDeadline)
 		if _, err := store.CommitAnswer("s1", "r1", GenerateResult{Content: "first"}, "a1", syntheticAdmitTime); err != nil {
 			t.Fatal(err)
 		}
@@ -228,7 +228,7 @@ func TestCommitAnswerOnlyFromGeneratingAndWritesNothingOtherwise(t *testing.T) {
 	t.Run("already failed", func(t *testing.T) {
 		store := newLimitedAdmitStore(t, 2, "s1")
 		mustAdmit(t, store, "s1", "r1")
-		store.StartGenerating("s1", "r1")
+		store.StartGenerating("s1", "r1", syntheticDeadline)
 		if _, err := store.FailTurn("s1", "r1"); err != nil {
 			t.Fatal(err)
 		}
@@ -243,7 +243,7 @@ func TestCommitAnswerOnlyFromGeneratingAndWritesNothingOtherwise(t *testing.T) {
 	t.Run("invalid answer leaves the turn generating", func(t *testing.T) {
 		store := newLimitedAdmitStore(t, 2, "s1")
 		mustAdmit(t, store, "s1", "r1")
-		store.StartGenerating("s1", "r1")
+		store.StartGenerating("s1", "r1", syntheticDeadline)
 		before := takeAdmitSnapshot(t, store, "s1")
 		if _, err := store.CommitAnswer("s1", "r1", GenerateResult{Content: "  "}, "a1", syntheticAdmitTime); err == nil {
 			t.Fatal("empty answer committed")
@@ -267,7 +267,7 @@ func TestFailTurnOnlyFromGenerating(t *testing.T) {
 	if _, err := store.FailTurn("s1", "r1"); !errors.Is(err, ErrInvalidTurnTransition) {
 		t.Fatalf("FailTurn from accepted: err = %v; want ErrInvalidTurnTransition", err)
 	}
-	store.StartGenerating("s1", "r1")
+	store.StartGenerating("s1", "r1", syntheticDeadline)
 	before := takeAdmitSnapshot(t, store, "s1")
 
 	turn, err := store.FailTurn("s1", "r1")

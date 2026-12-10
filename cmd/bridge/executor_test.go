@@ -2,7 +2,7 @@ package main
 
 // L4-5 executor tests. Agreed shapes (PLAN.md, L4-5 decisions H–K):
 //
-//	func NewExecutor(store *MemorySessionStore, client ModelClient, workers int) (*Executor, error)
+//	func NewExecutor(store *MemorySessionStore, client ModelClient, workers int, generationTimeout time.Duration) (*Executor, error)
 //	func (e *Executor) Submit(sessionID, requestID string) error
 //	func (e *Executor) Close() // stops accepting, finishes queued turns, waits for workers
 //	var ErrExecutorClosed error
@@ -111,13 +111,13 @@ func submitAndWait(t *testing.T, store *MemorySessionStore, executor *Executor, 
 
 func TestNewExecutorRejectsInvalidArguments(t *testing.T) {
 	store := newLimitedAdmitStore(t, 2)
-	if e, err := NewExecutor(store, newSyntheticModels(), 0); err == nil || e != nil {
+	if e, err := NewExecutor(store, newSyntheticModels(), 0, testGenerationTimeout); err == nil || e != nil {
 		t.Fatalf("zero workers: got %v, %v; want nil and an error", e, err)
 	}
-	if e, err := NewExecutor(nil, newSyntheticModels(), 1); err == nil || e != nil {
+	if e, err := NewExecutor(nil, newSyntheticModels(), 1, testGenerationTimeout); err == nil || e != nil {
 		t.Fatalf("nil store: got %v, %v; want nil and an error", e, err)
 	}
-	if e, err := NewExecutor(store, nil, 1); err == nil || e != nil {
+	if e, err := NewExecutor(store, nil, 1, testGenerationTimeout); err == nil || e != nil {
 		t.Fatalf("nil client: got %v, %v; want nil and an error", e, err)
 	}
 }
@@ -128,7 +128,7 @@ func TestExecutorRunsABAInOrderWithFullHistory(t *testing.T) {
 	before := runtime.NumGoroutine()
 	store := newLimitedAdmitStore(t, 2, "s1")
 	models := newSyntheticModels()
-	executor, err := NewExecutor(store, models, 1)
+	executor, err := NewExecutor(store, models, 1, testGenerationTimeout)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +189,7 @@ func TestExecutorWaitingLimitRefusesOverflow(t *testing.T) {
 	models := newSyntheticModels()
 	models.release = make(chan struct{})
 	models.started = make(chan struct{}, 8)
-	executor, err := NewExecutor(store, models, 1)
+	executor, err := NewExecutor(store, models, 1, testGenerationTimeout)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,7 +232,7 @@ func TestExecutorMarksModelErrorAsFailed(t *testing.T) {
 	store := newLimitedAdmitStore(t, 2, "s1")
 	models := newSyntheticModels()
 	models.fail = errors.New("synthetic model failure")
-	executor, err := NewExecutor(store, models, 1)
+	executor, err := NewExecutor(store, models, 1, testGenerationTimeout)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -254,7 +254,7 @@ func TestExecutorMarksModelErrorAsFailed(t *testing.T) {
 func TestExecutorMarksEmptyAnswerAsFailed(t *testing.T) {
 	store := newLimitedAdmitStore(t, 2, "s1")
 	models := &scriptedModelClient{answers: map[string]string{}} // returns ""
-	executor, err := NewExecutor(store, models, 1)
+	executor, err := NewExecutor(store, models, 1, testGenerationTimeout)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -270,7 +270,7 @@ func TestExecutorMarksEmptyAnswerAsFailed(t *testing.T) {
 func TestExecutorCloseRefusesSubmitAndIsIdempotent(t *testing.T) {
 	before := runtime.NumGoroutine()
 	store := newLimitedAdmitStore(t, 2, "s1")
-	executor, err := NewExecutor(store, newSyntheticModels(), 2)
+	executor, err := NewExecutor(store, newSyntheticModels(), 2, testGenerationTimeout)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -287,7 +287,7 @@ func TestExecutorCloseRefusesSubmitAndIsIdempotent(t *testing.T) {
 // nor trip the race detector.
 func TestExecutorSubmitRacingCloseDoesNotPanic(t *testing.T) {
 	store := newLimitedAdmitStore(t, 64, "s1")
-	executor, err := NewExecutor(store, newSyntheticModels(), 1)
+	executor, err := NewExecutor(store, newSyntheticModels(), 1, testGenerationTimeout)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -24,9 +24,9 @@ Selected Route A uses Go + Ollama + Mem0 OSS. Go manages conversations, authoriz
 
 ## 現在の状態 / Status
 
-2026-12-09現在、L1–L3とL4-1〜L4-5が完了しています。localhostのhealth、Bearer認証、所有sessionの作成・取得・一覧、許可model一覧、turnの8状態と遷移、再送判定、同時要求の原子的な受理、待機上限付きexecutorとmemory上のA → B → A（合成model）です。sessionはmemoryだけで再起動で消え、実modelはまだ呼びません。進行中のSprintと次の項目は[作業計画](PLAN.md#sprint)にあります。
+2026-12-10現在、L1–L3とL4-1〜L4-6が完了しています。localhostのhealth、Bearer認証、所有sessionの作成・取得・一覧、許可model一覧、turnの8状態と遷移、再送判定、同時要求の原子的な受理、待機上限付きexecutorとmemory上のA → B → A（合成model）、生成期限・取消・遅れた回答の拒否です。sessionはmemoryだけで再起動で消え、実modelはまだ呼びません。進行中のSprintと次の項目は[作業計画](PLAN.md#sprint)にあります。
 
-As of 2026-12-09, L1–L3 and L4-1 to L4-5 are done: localhost health, Bearer authentication, creating, reading and listing owned sessions, the model allowlist, the eight turn states and transitions, replay checks, atomic admission of concurrent requests, and a bounded executor with in-memory A → B → A over synthetic models. Sessions live in memory and are lost on restart, and no real model is called yet. The current sprint and next items are in the [plan](PLAN.md#sprint).
+As of 2026-12-10, L1–L3 and L4-1 to L4-6 are done: localhost health, Bearer authentication, creating, reading and listing owned sessions, the model allowlist, the eight turn states and transitions, replay checks, atomic admission of concurrent requests, a bounded executor with in-memory A → B → A over synthetic models, and generation deadlines, cancellation and refusal of late answers. Sessions live in memory and are lost on restart, and no real model is called yet. The current sprint and next items are in the [plan](PLAN.md#sprint).
 
 ## 進め方 / How we work
 

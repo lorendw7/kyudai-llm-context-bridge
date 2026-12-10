@@ -7,10 +7,11 @@ import (
 )
 
 var (
-	ErrSessionNotFound = errors.New("session not found")
-	ErrSessionBusy     = errors.New("session has an active turn")
-	ErrExecutorFull    = errors.New("too many turns are waiting")
-	ErrTurnNotFound    = errors.New("turn not found")
+	ErrSessionNotFound    = errors.New("session not found")
+	ErrSessionBusy        = errors.New("session has an active turn")
+	ErrExecutorFull       = errors.New("too many turns are waiting")
+	ErrTurnNotFound       = errors.New("turn not found")
+	ErrGenerationDeadline = errors.New("generation deadline passed")
 )
 
 type turnKey struct {
@@ -194,7 +195,12 @@ func (s *MemorySessionStore) AdmitTurn(
 func (s *MemorySessionStore) StartGenerating(
 	sessionID string,
 	requestID string,
+	deadline time.Time,
 ) (GenerateRequest, error) {
+
+	if deadline.IsZero() {
+		return GenerateRequest{}, errors.New("generation deadline is required")
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -209,6 +215,8 @@ func (s *MemorySessionStore) StartGenerating(
 	if err != nil {
 		return GenerateRequest{}, err
 	}
+
+	next.Deadline = deadline
 
 	stored := s.messages[sessionID]
 	history := make([]Message, len(stored))
@@ -244,6 +252,15 @@ func (s *MemorySessionStore) CommitAnswer(
 	saved, err := turn.WithState(TurnStateAnswerSaved)
 	if err != nil {
 		return Turn{}, err
+	}
+
+	if !now.Before(turn.Deadline) {
+		failed, err := turn.WithState(TurnStateFailed)
+		if err != nil {
+			return Turn{}, err
+		}
+		s.turns[key] = failed
+		return failed, ErrGenerationDeadline
 	}
 
 	compete, err := saved.WithState(TurnStateComplete)
@@ -301,4 +318,27 @@ func (s *MemorySessionStore) FailTurn(
 	s.turns[key] = failed
 
 	return failed, nil
+}
+
+func (s *MemorySessionStore) CancelTurn(
+	sessionID string,
+	requestID string,
+) (Turn, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	key := turnKey{SessionID: sessionID, RequestID: requestID}
+
+	turn, exits := s.turns[key]
+	if !exits {
+		return Turn{}, ErrTurnNotFound
+	}
+
+	cancelled, err := turn.WithState(TurnStateCancelled)
+	if err != nil {
+		return turn, nil
+	}
+
+	s.turns[key] = cancelled
+	return cancelled, nil
 }

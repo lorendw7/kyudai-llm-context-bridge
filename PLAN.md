@@ -1,6 +1,6 @@
 # 作業計画 / Plan
 
-更新 / Updated: 2026-12-09 (Asia/Tokyo)
+更新 / Updated: 2026-12-10 (Asia/Tokyo)
 
 本書は唯一の作業一覧で、決定記録も兼ねます。進め方、現在のSprint、Product backlog、決定記録、完了記録、評価のゲートをここに置きます。
 
@@ -19,7 +19,7 @@ On 2026-12-09, at the user's request, the documentation was consolidated and wor
 | Sprint | 1週間、水曜から火曜まで。Sprint 1は2026-12-09〜12-15 / One week, Wednesday to Tuesday. Sprint 1 runs 2026-12-09 to 12-15 |
 | 計画 / Planning | Sprintの始めに本人が目標を一つ決め、backlogの上から項目を取る。型とmethodの形を実装前に合意し、assistantがそれに合わせてtestを書く / At the start the user sets one sprint goal and pulls items from the top of the backlog. Types and method shapes are agreed before implementation, and the assistant writes tests against them |
 | 進行中の上限 / WIP limit | 本人の核心項目は同時に一つ / One core item of the user's in progress at a time |
-| 毎回の作業 / Each session | 予測 → 実装 → 観測 → 差の説明。testの失敗はassistantが説明し、本人が直す / Predict, implement, observe, explain the difference. The assistant explains a failing test and the user fixes the code |
+| 毎回の作業 / Each session | 2026-12-09に利用者が簡素化。①②assistantが参考codeを会話内で一段ずつ示し、基礎知識はそのcodeの各行に沿って説明する（2026-12-10、抽象的な説明を先に置かない）。③本人が自分でfileに打ち込む。④testを実行し、失敗はassistantが説明して本人が直す。一回の説明は小さな手順一つだけで、各手順を `go build ./...` などで確かめ、本人の合図で次へ進む / Simplified by the user on 2026-12-09. (1)(2) The assistant shows reference code in chat, one part at a time, and explains the fundamentals through each line of that code (2026-12-10: no abstract explanation up front). (3) The user types it into the files. (4) Run the tests; the assistant explains failures and the user fixes them. Each message teaches one small step, checked with `go build ./...` or similar, and the next step starts on the user's signal |
 | Review | Sprintの終わりに動く増分をcommandで実演し、[完了記録](#done)に一行で残す / At sprint end, demonstrate the working increment with commands and record it in one line in the [done log](#done) |
 | 振り返り / Retrospective | 続ける・変える・試すを各一行、[現在のSprint](#sprint)に書く / One line each for keep, change and try, written in the [current sprint](#sprint) |
 | Backlogの整理 / Refinement | assistantが分割と順序を提案し、本人が順序を決める。新しい要求はまずbacklogに入れる / The assistant proposes splits and order, and the user decides the order. New requests enter the backlog first |
@@ -36,7 +36,7 @@ Authorship follows the [collaboration guidelines](AGENTS.md). The user writes th
 
 1. 完了条件をtestまたは実演で確かめた。実行していないcheckを成功と書かない。 / Its done-when criteria are confirmed by tests or a demonstration. An unexecuted check is never recorded as passed.
 2. `gofmt -l .` が空で、`go vet ./...` と `go test -race ./... -count=1` が成功する。CIでも同じ。 / `gofmt -l .` is empty and `go vet ./...` and `go test -race ./... -count=1` pass, locally and in CI.
-3. 本人が核心部分を自分の言葉で説明し、条件を一つ変えた例の結果を予測できる。 / The user explains the core part in their own words and predicts the outcome of a variation with one changed condition.
+3. 本人が参考codeを自分で打ち込み、分からない行をその場で質問した。 / The user typed the reference code personally and asked about any unclear line on the spot.
 4. 新しい決定を[決定記録](#decisions)に、完了を[完了記録](#done)に日英で書いた。 / New decisions are in the [decision log](#decisions) and the completion in the [done log](#done), in Japanese and English.
 5. 合成dataだけを使い、秘密・実会話・model weights・DBをcommitしていない。 / Only synthetic data is used, and no secrets, real conversations, model weights or databases are committed.
 
@@ -54,7 +54,7 @@ Goal (the assistant's proposal, for the user to confirm): finish an executor who
 
 | 項目 / Item | 状態 / Status |
 | --- | --- |
-| L4-6 本人の実装 / The user's implementation | testは準備済み（`turn_deadline_store_test.go`、`executor_deadline_test.go`）。compileしないため、本人の実装と一緒にcommitする / Tests are ready (`turn_deadline_store_test.go` and `executor_deadline_test.go`). They do not compile yet, so they are committed together with the user's implementation |
+| L4-6 本人の実装 / The user's implementation | 2026-12-10完了。[完了記録](#done)を参照 / Done on 2026-12-10; see the [done log](#done) |
 | L4-5の三問を自由記述で説明 / Free-form explanation of the three L4-5 questions | 未実施。goroutineを止める者、model呼出し中にlockを持たない理由、`Close` がlockを外してから待つ理由 / Not done. Who stops the goroutine, why the lock is not held during the model call, and why `Close` unlocks before waiting |
 | L4-7（余裕があれば） / L4-7 (stretch) | 未着手 / Not started |
 
@@ -76,11 +76,10 @@ Pull from the top. IDs stay unchanged to match past records and test comments. E
 
 ### S1 合成モデルで切替 / Switching with synthetic models
 
-依存追加なし。すべて `cmd/bridge` 内で書きます。L1–L3とL4-1〜L4-5は[完了](#done)。 / No new dependencies; everything stays in `cmd/bridge`. L1–L3 and L4-1 to L4-5 are [done](#done).
+依存追加なし。すべて `cmd/bridge` 内で書きます。L1–L3とL4-1〜L4-6は[完了](#done)。 / No new dependencies; everything stays in `cmd/bridge`. L1–L3 and L4-1 to L4-6 are [done](#done).
 
 | ID | 問い / Question | 成果物と担当 / Deliverable and author | 完了条件 / Done when |
 | --- | --- | --- | --- |
-| L4-6 | 遅れて届いた回答を保存してよいか。 / May a late answer be saved? | 本人 / User · 生成期限、明示取消、`generating` の時だけ通る回答確定 / A generation deadline, explicit cancellation and an answer commit that succeeds only from `generating` | 期限は `failed`、先に勝った取消は `cancelled`、終端後の回答は書けない、先に保存された回答は残る / Deadline gives `failed`, a winning cancel gives `cancelled`, nothing writes after a terminal state and an answer committed first remains |
 | L4-7 | Aに戻った時、Aは何を読むか。 / What does A read when you switch back? | 本人 / User · 完了済みの対と今回の発言を並べる履歴組立、所有者確認を含むturnのuse case / History assembly of completed pairs plus the current message, and a turn use case that checks ownership | 最後の入力が `[user1,answer1,user2,answer2,user3]` と完全一致。失敗・取消の発言と別sessionの目印は含まれない / The final input equals exactly those five IDs. Failed or cancelled messages and a marker from another session are absent |
 | L4-8 | 応答が届かなかった利用者はどう結果を知るか。 / How does a user who lost the response learn the outcome? | 共同 / Shared · 本人が送信routeのhandler、DTOとdomain値の変換、error envelopeを書く。assistantは同じ型の残り3 route（照会・取消・会話再読込）とtestを書く / The user writes the submit handler, DTO-to-domain mapping and the error envelope. The assistant writes the remaining three routes of the same shape (lookup, cancel, conversation reload) and the tests | HTTP経由のA → B → A、再送・競合・busy、切断後の続行、他所有者は404。S1の機能受入 / A → B → A over HTTP, replay, conflict and busy, continuation after disconnect and 404 for other owners. This is the functional acceptance of S1 |
 | L4-9 | 停止を頼まれた時、進行中の回答はどうなるか。 / What happens to in-flight replies on shutdown? | 本人 / User · 停止時に新規受理を止めて進行中turnを終端にする処理。前半のassistant版 `server.go` を見ずに、同じ `server_test.go` を通す期限・停止処理を自分で書き、差を比べて本人の版を採用する / Stopping admission and settling active turns at shutdown. Without looking at the assistant's earlier `server.go`, write timeouts and shutdown that pass the same `server_test.go`, compare the two and adopt the user's version | 停止要求後は新規受理を拒否し、進行中turnが終端状態になる。CIのvet・race・起動testが成功 / After a stop request, admission is refused and active turns reach a terminal state. Vet, race and the startup test pass in CI |
@@ -319,7 +318,7 @@ model呼出しの前に `generating` を保存し、回答・usage・`answer_sav
 
 | 日付 / Date | 完了 / Done | commit |
 | --- | --- | --- |
-| 2026-12-08 | L4-6の決定L–Tとtest（assistant）。本人の実装待ち / L4-6 decisions L–T and tests (assistant); awaiting the user's implementation | 未commit / Uncommitted |
+| 2026-12-10 | L4-6：生成期限、明示取消、遅れた回答の拒否。本人がassistantの参考codeを7つの小さな手順で打ち込み、各手順を `go build ./...` で確認。test（assistant作成、2026-12-08）は [turn_deadline_store_test.go](cmd/bridge/turn_deadline_store_test.go) と [executor_deadline_test.go](cmd/bridge/executor_deadline_test.go)。基点 `6d1ca97`、Windows Go 1.26.0で `go vet ./...` と `go test -race ./... -count=5` 成功。同時の確定と取消の競合は50回中、遅れた回答で `failed` 28・`cancelled` 22、間に合った回答で `complete` 20・`cancelled` 30（一回の観測）。L4-5の三問の自由記述は未実施 / L4-6: generation deadline, explicit cancellation and refusal of late answers. The user typed the assistant's reference code in seven small steps, checking each with `go build ./...`. Tests (assistant-written, 2026-12-08) are [turn_deadline_store_test.go](cmd/bridge/turn_deadline_store_test.go) and [executor_deadline_test.go](cmd/bridge/executor_deadline_test.go). On base `6d1ca97` with Windows Go 1.26.0, `go vet ./...` and `go test -race ./... -count=5` passed. In 50 rounds of concurrent commit and cancel, a late answer gave `failed` 28 and `cancelled` 22, and a timely answer gave `complete` 20 and `cancelled` 30 (one observation). The free-form explanation of the three L4-5 questions is still pending | 本commit / This commit |
 | 2026-12-02 | L4-5：待機上限付きexecutorとmemory上のA → B → A。`go test -race -count=5` 成功 / L4-5: bounded executor and in-memory A → B → A; `go test -race -count=5` passed | `1b5dc52` |
 | 2026-12-02 | L4-4：32件同時要求の原子的な受理。`go test -race -count=3` 成功 / L4-4: atomic admission of 32 concurrent requests; `go test -race -count=3` passed | `6c59755` |
 | 2026-11-20 | L4-3：`Turn` 値と再送判定 / L4-3: the `Turn` value and replay check | `a40978e` |

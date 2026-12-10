@@ -17,6 +17,7 @@ type Turn struct {
 	Content       string
 	State         TurnState
 	CreatedAt     time.Time
+	Deadline      time.Time
 }
 
 func NewTurn(
