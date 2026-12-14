@@ -30,9 +30,9 @@ As of 2026-12-10, L1–L3 and L4-1 to L4-6 are done: localhost health, Bearer au
 
 ## 進め方 / How we work
 
-1週間のSprintで進めます。[PLAN.md](PLAN.md)が唯一の作業一覧で、backlog、決定記録、完了記録を持ちます。初めて出る型や概念は利用者が書き、assistantはその繰り返し、test、fixture、文書、公開websiteを書きます。詳しくは[協働規則](AGENTS.md)。
+1週間のSprintで進めます。[PLAN.md](PLAN.md)が唯一の作業一覧で、backlog、決定記録、完了記録を持ちます。2026-12-12から、利用者は研究の核心9項目を自分で書き、それ以外のcode、test、fixture、文書、公開websiteはassistantが書いて利用者が審読します。詳しくは[協働規則](AGENTS.md)。
 
-Work runs in one-week sprints. [PLAN.md](PLAN.md) is the sole action list and holds the backlog, decision log and done log. The user writes the first instance of every pattern and concept; the assistant writes repetitions, tests, fixtures, documents and the public website. See the [collaboration guidelines](AGENTS.md).
+Work runs in one-week sprints. [PLAN.md](PLAN.md) is the sole action list and holds the backlog, decision log and done log. Since 2026-12-12 the user personally writes the nine research-core items; the assistant writes all other code, tests, fixtures, documents and the public website, and the user reviews them. See the [collaboration guidelines](AGENTS.md).
 
 ## 配置 / Repository map
 
@@ -80,9 +80,9 @@ Do not post credentials, private conversations, personal information or exploita
 
 ## 範囲とライセンス / Scope and license
 
-一般向けSaaS、学内SSO、多人数の本番運用、file RAG、agent tools、商用API、fine-tuningは範囲外です。依存の導入、大型modelの取得、有料API、遠隔実行は事前の許可が必要です。私的会話、weights、DB、実験のraw出力は公開しません。
+一般向けSaaS、file RAG、agent tools、商用API、fine-tuningは範囲外です。2026-12-12に目標が複数の研究室または全学で使うserviceになりました。いまは研究段階で、loopback・一つのtoken・合成dataだけで動かし、他の人にはまだ開いていません。依存の導入、大型modelの取得、有料API、遠隔実行は事前の許可が必要です。私的会話、weights、DB、実験のraw出力は公開しません。
 
-A public SaaS, campus SSO, multi-user production operation, file RAG, agent tools, commercial APIs and fine-tuning are out of scope. Installing dependencies, downloading large models, paid APIs and remote execution need prior authorization. Private conversations, weights, databases and raw experiment output are not published.
+A public SaaS, file RAG, agent tools, commercial APIs and fine-tuning are out of scope. On 2026-12-12 the goal became a service used across several labs or the whole university. The project is now in its research phase, running on loopback with one token and synthetic data only, and is not yet open to other people. Installing dependencies, downloading large models, paid APIs and remote execution need prior authorization. Private conversations, weights, databases and raw experiment output are not published.
 
 [LICENSE](LICENSE)は標準MITの英語原文です。著作権表示と許諾文を残す条件で、使用・複製・変更・配布を許可し、無保証で提供します。この説明は原文を置き換えず、第三者のcode・modelの条件を変えません。
 
