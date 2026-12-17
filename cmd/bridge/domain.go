@@ -71,6 +71,8 @@ type Message struct {
 	Role      MessageRole
 	Content   string
 	CreatedAt time.Time
+	// RequestID names the turn this message belongs to (L4-7 decision U).
+	RequestID string
 }
 
 func NewMessage(

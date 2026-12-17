@@ -177,6 +177,7 @@ func (s *MemorySessionStore) AdmitTurn(
 	}
 
 	message.Seq = uint64(len(s.messages[sessionID])) + 1
+	message.RequestID = request.RequestID
 
 	session.Revision++
 
@@ -217,12 +218,17 @@ func (s *MemorySessionStore) StartGenerating(
 	}
 
 	next.Deadline = deadline
-
-	stored := s.messages[sessionID]
-	history := make([]Message, len(stored))
-	copy(history, stored)
-
 	s.turns[key] = next
+
+	// L4-7 decision V: the model reads completed pairs plus the current
+	// user message, chosen inside this critical section.
+	states := make(map[string]TurnState)
+	for k, t := range s.turns {
+		if k.SessionID == sessionID {
+			states[k.RequestID] = t.State
+		}
+	}
+	history := buildHistory(s.messages[sessionID], states, requestID)
 
 	return GenerateRequest{
 		ModelID:  turn.ModelID,
@@ -286,6 +292,7 @@ func (s *MemorySessionStore) CommitAnswer(
 	}
 
 	message.Seq = uint64(len(s.messages[sessionID])) + 1
+	message.RequestID = requestID
 
 	session.Revision++
 

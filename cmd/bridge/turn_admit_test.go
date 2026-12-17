@@ -92,7 +92,7 @@ func TestAdmitTurnFirstRequestWritesTurnMessageAndRevision(t *testing.T) {
 
 	want := Message{
 		ID: "m1", SessionID: "s1", UserID: "user-1", Role: MessageRoleUser,
-		Content: request.Content, CreatedAt: syntheticAdmitTime, Seq: 1,
+		Content: request.Content, CreatedAt: syntheticAdmitTime, Seq: 1, RequestID: "r1",
 	}
 	if got.Message != want {
 		t.Fatalf("Message = %+v\nwant      %+v", got.Message, want)

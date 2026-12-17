@@ -13,6 +13,7 @@ var allowedTurnTransitions = map[TurnState][]TurnState{
 	TurnStateAccepted: {
 		TurnStateGenerating,
 		TurnStateCancelled,
+		TurnStateFailed, // L4-7 decision Y: the executor refused before generation
 	},
 	TurnStateGenerating: {
 		TurnStateAnswerSaved,

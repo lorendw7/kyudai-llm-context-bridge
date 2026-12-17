@@ -117,7 +117,7 @@ func (state TurnState) IsTerminal() bool {
 }
 
 var turnTransitions = map[TurnState][]TurnState{
-	TurnStateAccepted:         {TurnStateGenerating, TurnStateCancelled},
+	TurnStateAccepted:         {TurnStateGenerating, TurnStateCancelled, TurnStateFailed}, // failed: L4-7 decision Y
 	TurnStateGenerating:       {TurnStateAnswerSaved, TurnStateFailed, TurnStateCancelled, TurnStateRecoveryRequired},
 	TurnStateAnswerSaved:      {TurnStateMemoryPending, TurnStateComplete},
 	TurnStateMemoryPending:    {TurnStateComplete, TurnStateRecoveryRequired},

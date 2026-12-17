@@ -184,7 +184,7 @@ func TestCommitAnswerAppendsAssistantMessageAndCompletes(t *testing.T) {
 	messages := store.Messages("s1")
 	want := Message{
 		ID: "a1", SessionID: "s1", Seq: 2, UserID: "", Role: MessageRoleAssistant,
-		Content: "Noted: November 12.", CreatedAt: answerTime,
+		Content: "Noted: November 12.", CreatedAt: answerTime, RequestID: "r1",
 	}
 	if len(messages) != 2 || messages[1] != want {
 		t.Fatalf("Messages = %+v; want second message %+v", messages, want)
@@ -260,13 +260,20 @@ func TestCommitAnswerOnlyFromGeneratingAndWritesNothingOtherwise(t *testing.T) {
 	})
 }
 
-func TestFailTurnOnlyFromGenerating(t *testing.T) {
+// L4-7 decision Y added accepted -> failed for a turn the executor refused.
+func TestFailTurnFromAcceptedOrGenerating(t *testing.T) {
 	store := newLimitedAdmitStore(t, 2, "s1")
-	mustAdmit(t, store, "s1", "r1")
-
-	if _, err := store.FailTurn("s1", "r1"); !errors.Is(err, ErrInvalidTurnTransition) {
-		t.Fatalf("FailTurn from accepted: err = %v; want ErrInvalidTurnTransition", err)
+	mustAdmit(t, store, "s1", "r0")
+	before0 := takeAdmitSnapshot(t, store, "s1")
+	if turn, err := store.FailTurn("s1", "r0"); err != nil || turn.State != TurnStateFailed {
+		t.Fatalf("FailTurn from accepted = %+v, %v; want failed", turn, err)
 	}
+	requireUnchanged(t, store, "s1", before0)
+	if _, err := store.FailTurn("s1", "r0"); !errors.Is(err, ErrInvalidTurnTransition) {
+		t.Fatalf("FailTurn from failed: err = %v; want ErrInvalidTurnTransition", err)
+	}
+
+	mustAdmit(t, store, "s1", "r1")
 	store.StartGenerating("s1", "r1", syntheticDeadline)
 	before := takeAdmitSnapshot(t, store, "s1")
 
