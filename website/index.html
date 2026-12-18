@@ -51,12 +51,12 @@
               <a href="https://github.com/lorendw7/kyudai-llm-context-bridge/blob/main/PLAN.md">View plan <span aria-hidden="true">↗</span></a>
             </div>
             <div class="status-item">
-              <h3>L1–L3, L4-1 to L4-7 verified <time datetime="2026-12-15">2026-12-15</time></h3>
-              <p>The local API authenticates callers and manages in-memory session metadata. Turn states, allowed transitions and duplicate-request checks pass their tests. Concurrent requests to one session are admitted atomically in memory, verified with the race detector. A bounded executor runs A → B → A in one session with simulated models in memory, and the third call carries the correction. Generation deadlines, explicit cancellation and refusal of answers that arrive after a turn has ended pass their tests. When the conversation switches back, the model reads the completed user and assistant pairs in order, then the current message; failed and cancelled turns are left out.</p>
+              <h3>L1–L3, L4-1 to L4-8 verified <time datetime="2026-12-18">2026-12-18</time></h3>
+              <p>The local API authenticates callers and manages in-memory session metadata. Turn states, allowed transitions and duplicate-request checks pass their tests. Concurrent requests to one session are admitted atomically in memory, verified with the race detector. A bounded executor runs A → B → A in one session with simulated models in memory, and the third call carries the correction. Generation deadlines, explicit cancellation and refusal of answers that arrive after a turn has ended pass their tests. When the conversation switches back, the model reads the completed user and assistant pairs in order, then the current message; failed and cancelled turns are left out. Over HTTP, a caller can send a turn, look it up, cancel it and reload the conversation; a caller who lost the response gets the outcome by lookup or by resending, and the model is not called twice. These routes pass their tests with simulated models and are not yet wired into the running server.</p>
             </div>
             <div class="status-item">
-              <h3><a href="#prototype">Next milestone · L4-8</a></h3>
-              <p>Send, look up and cancel turns and reload the conversation over HTTP, so that A → B → A runs through the API with simulated models. Real models and persistence are not built yet. Quality and token savings remain unmeasured.</p>
+              <h3><a href="#prototype">Next milestone · S2-3</a></h3>
+              <p>An Ollama adapter for local models, checked against a fake server for timeouts and malformed responses, then wired into the running server. Real-model measurement on Genkai and persistence are not built yet. Quality and token savings remain unmeasured.</p>
             </div>
           </aside>
         </div>
