@@ -126,7 +126,7 @@ func TestListSessionsHandlerRejectsInvalidAuthentication(t *testing.T) {
 		router.ServeHTTP(w, r)
 		response := w.Result()
 		response.Body.Close()
-		if response.StatusCode != 401 || response.Header.Get("Content-Type") != "application/json" || response.Header.Get("WWW-Authenticate") != "Bearer" || strings.TrimSpace(w.Body.String()) != `{"code":"unauthorized"}` {
+		if response.StatusCode != 401 || response.Header.Get("Content-Type") != "application/json" || response.Header.Get("WWW-Authenticate") != "Bearer" || strings.TrimSpace(w.Body.String()) != `{"code":"unauthorized","retryable":false}` {
 			t.Errorf("invalid auth response: %d %s", response.StatusCode, w.Body.String())
 		}
 	}

@@ -60,11 +60,11 @@ func TestRequireAuthRejectsBeforeCallingHandler(t *testing.T) {
 			if got := response.Header.Get("WWW-Authenticate"); got != "Bearer" {
 				t.Errorf("WWW-Authenticate = %q", got)
 			}
-			var body map[string]string
+			var body map[string]any
 			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
 				t.Fatalf("invalid JSON error response: %v", err)
 			}
-			if len(body) != 1 || body["code"] != "unauthorized" {
+			if len(body) != 2 || body["code"] != "unauthorized" || body["retryable"] != false {
 				t.Errorf("unexpected learning-stage error response: %v", body)
 			}
 			if strings.Contains(w.Body.String(), "synthetic-") {

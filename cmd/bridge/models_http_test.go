@@ -67,7 +67,7 @@ func TestListModelsHandlerRejectsInvalidAuthentication(t *testing.T) {
 		mux.ServeHTTP(w, r)
 		response := w.Result()
 		response.Body.Close()
-		if response.StatusCode != 401 || response.Header.Get("WWW-Authenticate") != "Bearer" || response.Header.Get("Content-Type") != "application/json" || strings.TrimSpace(w.Body.String()) != `{"code":"unauthorized"}` {
+		if response.StatusCode != 401 || response.Header.Get("WWW-Authenticate") != "Bearer" || response.Header.Get("Content-Type") != "application/json" || strings.TrimSpace(w.Body.String()) != `{"code":"unauthorized","retryable":false}` {
 			t.Errorf("invalid authentication returned %d %v %s", response.StatusCode, response.Header, w.Body.String())
 		}
 	}

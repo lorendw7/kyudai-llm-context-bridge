@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"time"
@@ -40,9 +39,7 @@ func writeSessionError(
 	status int,
 	code string,
 ) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	fmt.Fprintf(w, "{\"code\":%q}\n", code)
+	writeAPIError(w, status, apiError{Code: code})
 }
 
 func decodeCreateSessionRequest(
@@ -50,11 +47,25 @@ func decodeCreateSessionRequest(
 ) (CreateSessionRequest, error) {
 	var request CreateSessionRequest
 
-	decoder := json.NewDecoder(r.Body)
+	if err := decodeOneJSONValue(r.Body, &request); err != nil {
+		return CreateSessionRequest{}, err
+	}
+
+	if err := request.Validate(); err != nil {
+		return CreateSessionRequest{}, err
+	}
+
+	return request, nil
+}
+
+// decodeOneJSONValue reads exactly one JSON value into v and refuses
+// unknown fields, so a forged user_id or lab_id is rejected, not ignored.
+func decodeOneJSONValue(body io.Reader, v any) error {
+	decoder := json.NewDecoder(body)
 	decoder.DisallowUnknownFields()
 
-	if err := decoder.Decode(&request); err != nil {
-		return CreateSessionRequest{}, err
+	if err := decoder.Decode(v); err != nil {
+		return err
 	}
 
 	var extra any
@@ -64,14 +75,10 @@ func decodeCreateSessionRequest(
 		if err == nil {
 			err = errors.New("request body must contain one JSON value")
 		}
-		return CreateSessionRequest{}, err
+		return err
 	}
 
-	if err := request.Validate(); err != nil {
-		return CreateSessionRequest{}, err
-	}
-
-	return request, nil
+	return nil
 }
 
 func writeSessionBodyError(

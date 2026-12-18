@@ -67,11 +67,11 @@ func TestAPIHandlerRoutesAndAuthentication(t *testing.T) {
 		{"public health", "GET", "/health", "", 200, `{"status":"ok","service":"context-bridge"}`},
 		{"models", "GET", "/v1/models", "synthetic-api-token", 200, `{"models":["synthetic-model-a","synthetic-model-b"]}`},
 		{"empty sessions", "GET", "/v1/sessions", "synthetic-api-token", 200, `{"sessions":[]}`},
-		{"protect models", "GET", "/v1/models", "", 401, `{"code":"unauthorized"}`},
-		{"protect list", "GET", "/v1/sessions", "", 401, `{"code":"unauthorized"}`},
-		{"protect creation", "POST", "/v1/sessions", "", 401, `{"code":"unauthorized"}`},
-		{"protect retrieval", "GET", "/v1/sessions/synthetic-absent", "", 401, `{"code":"unauthorized"}`},
-		{"unknown session", "GET", "/v1/sessions/synthetic-absent", "synthetic-api-token", 404, `{"code":"session_not_found"}`},
+		{"protect models", "GET", "/v1/models", "", 401, `{"code":"unauthorized","retryable":false}`},
+		{"protect list", "GET", "/v1/sessions", "", 401, `{"code":"unauthorized","retryable":false}`},
+		{"protect creation", "POST", "/v1/sessions", "", 401, `{"code":"unauthorized","retryable":false}`},
+		{"protect retrieval", "GET", "/v1/sessions/synthetic-absent", "", 401, `{"code":"unauthorized","retryable":false}`},
+		{"unknown session", "GET", "/v1/sessions/synthetic-absent", "synthetic-api-token", 404, `{"code":"session_not_found","retryable":false}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

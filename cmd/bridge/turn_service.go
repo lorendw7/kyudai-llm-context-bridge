@@ -59,3 +59,44 @@ func (s TurnService) Submit(
 	}
 	return result, nil
 }
+
+// Lookup returns the turn and, once saved, its answer. It is how a caller
+// that lost the submit response learns the outcome (L4-8).
+func (s TurnService) Lookup(principal Principal, sessionID string, requestID string) (Turn, *Message, error) {
+	if _, err := ownedSession(s.store, principal, sessionID); err != nil {
+		return Turn{}, nil, err
+	}
+	turn, answer, exists := s.store.TurnWithAnswer(sessionID, requestID)
+	if !exists {
+		return Turn{}, nil, ErrTurnNotFound
+	}
+	return turn, answer, nil
+}
+
+// Cancel cancels an accepted or generating turn and returns the turn as it
+// stands afterwards. A finished turn is returned unchanged (decision Q).
+func (s TurnService) Cancel(principal Principal, sessionID string, requestID string) (Turn, *Message, error) {
+	if _, err := ownedSession(s.store, principal, sessionID); err != nil {
+		return Turn{}, nil, err
+	}
+	if _, err := s.executor.Cancel(sessionID, requestID); err != nil {
+		return Turn{}, nil, err
+	}
+	turn, answer, exists := s.store.TurnWithAnswer(sessionID, requestID)
+	if !exists {
+		return Turn{}, nil, ErrTurnNotFound
+	}
+	return turn, answer, nil
+}
+
+// Conversation returns the owner's whole record of one session.
+func (s TurnService) Conversation(principal Principal, sessionID string) (Conversation, error) {
+	if _, err := ownedSession(s.store, principal, sessionID); err != nil {
+		return Conversation{}, err
+	}
+	conversation, exists := s.store.Conversation(sessionID)
+	if !exists {
+		return Conversation{}, ErrSessionNotFound
+	}
+	return conversation, nil
+}

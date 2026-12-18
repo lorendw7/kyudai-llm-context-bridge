@@ -45,7 +45,7 @@ func TestGetSessionHandlerEnforcesOwnerScope(t *testing.T) {
 					t.Errorf("unexpected committed headers: %v", response.Header)
 				}
 				if caller.lab != target.LabID || caller.user != target.OwnerUserID {
-					if response.StatusCode != http.StatusNotFound || strings.TrimSpace(w.Body.String()) != `{"code":"session_not_found"}` {
+					if response.StatusCode != http.StatusNotFound || strings.TrimSpace(w.Body.String()) != `{"code":"session_not_found","retryable":false}` {
 						t.Fatalf("foreign session exposed: %d %s", response.StatusCode, w.Body.String())
 					}
 					missing := httptest.NewRequest("GET", "/v1/sessions/synthetic-absent", nil)
@@ -101,7 +101,7 @@ func TestGetSessionHandlerRequiresAuthenticationForExistingAndMissingIDs(t *test
 			router.ServeHTTP(w, r)
 			response := w.Result()
 			response.Body.Close()
-			if response.StatusCode != http.StatusUnauthorized || strings.TrimSpace(w.Body.String()) != `{"code":"unauthorized"}` || response.Header.Get("WWW-Authenticate") != "Bearer" {
+			if response.StatusCode != http.StatusUnauthorized || strings.TrimSpace(w.Body.String()) != `{"code":"unauthorized","retryable":false}` || response.Header.Get("WWW-Authenticate") != "Bearer" {
 				t.Errorf("unauthenticated GET returned %d %s", response.StatusCode, w.Body.String())
 			}
 		}

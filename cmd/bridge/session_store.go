@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"slices"
 	"sync"
 	"time"
 )
@@ -222,13 +223,7 @@ func (s *MemorySessionStore) StartGenerating(
 
 	// L4-7 decision V: the model reads completed pairs plus the current
 	// user message, chosen inside this critical section.
-	states := make(map[string]TurnState)
-	for k, t := range s.turns {
-		if k.SessionID == sessionID {
-			states[k.RequestID] = t.State
-		}
-	}
-	history := buildHistory(s.messages[sessionID], states, requestID)
+	history := buildHistory(s.messages[sessionID], s.turnStatesLocked(sessionID), requestID)
 
 	return GenerateRequest{
 		ModelID:  turn.ModelID,
@@ -348,4 +343,60 @@ func (s *MemorySessionStore) CancelTurn(
 
 	s.turns[key] = cancelled
 	return cancelled, nil
+}
+
+// turnStatesLocked maps each request ID of one session to its turn state.
+// Request IDs are chosen by callers, so two sessions may share one; only
+// this session's turns are read. The caller holds s.mu.
+func (s *MemorySessionStore) turnStatesLocked(sessionID string) map[string]TurnState {
+	states := make(map[string]TurnState)
+	for key, turn := range s.turns {
+		if key.SessionID == sessionID {
+			states[key.RequestID] = turn.State
+		}
+	}
+	return states
+}
+
+// TurnWithAnswer returns a turn and, once its answer has been saved, the
+// assistant message for it, both read under one lock (L4-8 lookup).
+func (s *MemorySessionStore) TurnWithAnswer(sessionID string, requestID string) (Turn, *Message, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	turn, exists := s.turns[turnKey{SessionID: sessionID, RequestID: requestID}]
+	if !exists {
+		return Turn{}, nil, false
+	}
+	for _, m := range s.messages[sessionID] {
+		if m.RequestID == requestID && m.Role == MessageRoleAssistant {
+			answer := m
+			return turn, &answer, true
+		}
+	}
+	return turn, nil, true
+}
+
+// Conversation is everything recorded for one session, for people to read.
+// Unlike the model input it keeps messages of failed and cancelled turns.
+type Conversation struct {
+	Session  Session
+	Messages []Message
+	States   map[string]TurnState
+}
+
+// Conversation copies a session's record under one lock (L4-8 reload).
+func (s *MemorySessionStore) Conversation(sessionID string) (Conversation, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	session, exists := s.sessions[sessionID]
+	if !exists {
+		return Conversation{}, false
+	}
+	return Conversation{
+		Session:  session,
+		Messages: slices.Clone(s.messages[sessionID]),
+		States:   s.turnStatesLocked(sessionID),
+	}, true
 }

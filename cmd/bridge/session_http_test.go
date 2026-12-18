@@ -171,8 +171,8 @@ func TestCreateSessionHandlerRejectsWithoutChangingStore(t *testing.T) {
 			if response.Header.Get("Location") != "" {
 				t.Error("failed creation returned Location")
 			}
-			var result map[string]string
-			if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil || len(result) != 1 || result["code"] != tt.code {
+			var result map[string]any
+			if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil || len(result) != 2 || result["code"] != tt.code || result["retryable"] != false {
 				t.Errorf("error body = %q, want code %q", w.Body.String(), tt.code)
 			}
 			if sessionCountForTest(store) != 1 {
@@ -251,11 +251,11 @@ func TestWriteSessionErrorWritesStatusAndJSON(t *testing.T) {
 	if response.StatusCode != 422 || response.Header.Get("Content-Type") != "application/json" {
 		t.Fatalf("unexpected error response: %d, %v", response.StatusCode, response.Header)
 	}
-	var body map[string]string
+	var body map[string]any
 	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if len(body) != 1 || body["code"] != "invalid_request" {
+	if len(body) != 2 || body["code"] != "invalid_request" || body["retryable"] != false {
 		t.Fatalf("unexpected error body: %v", body)
 	}
 }

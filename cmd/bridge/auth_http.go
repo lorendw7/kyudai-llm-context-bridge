@@ -1,9 +1,6 @@
 package main
 
-import (
-	"fmt"
-	"net/http"
-)
+import "net/http"
 
 type authenticatedHandler func(
 	w http.ResponseWriter,
@@ -19,11 +16,8 @@ func (a TokenAuthenticator) RequireAuth(
 			principal, err := a.Authenticate(r)
 
 			if err != nil {
-				w.Header().Set("Content-Type", "application/json")
 				w.Header().Set("WWW-Authenticate", "Bearer")
-				w.WriteHeader(http.StatusUnauthorized)
-
-				fmt.Fprintln(w, `{"code":"unauthorized"}`)
+				writeAPIError(w, http.StatusUnauthorized, apiError{Code: "unauthorized"})
 				return
 			}
 

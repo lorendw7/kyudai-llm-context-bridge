@@ -29,6 +29,27 @@ func newAPIHandler(
 	store *MemorySessionStore,
 	allowlist ModelAllowlist,
 ) http.Handler {
+	return newAPIMux(auth, store, allowlist)
+}
+
+// newAPIHandlerWithTurns adds the L4-8 turn routes. main does not use it
+// yet: it is wired in S2-3 together with the Ollama adapter, so no fake
+// model enters the real program (user decision, 2026-12-17).
+func newAPIHandlerWithTurns(
+	auth TokenAuthenticator,
+	allowlist ModelAllowlist,
+	turns TurnService,
+) http.Handler {
+	mux := newAPIMux(auth, turns.store, allowlist)
+	registerTurnRoutes(mux, auth, allowlist, turns)
+	return mux
+}
+
+func newAPIMux(
+	auth TokenAuthenticator,
+	store *MemorySessionStore,
+	allowlist ModelAllowlist,
+) *http.ServeMux {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /health", healthHandler)
