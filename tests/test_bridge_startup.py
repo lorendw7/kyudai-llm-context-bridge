@@ -104,7 +104,7 @@ def main():
                 for path, method in (("/v1/models", "GET"), ("/v1/sessions", "GET"),
                                      ("/v1/sessions", "POST"), ("/v1/sessions/missing", "GET")):
                     error, headers = request(path, method, authenticated=False, expected=401)
-                    assert error == {"code": "unauthorized"}
+                    assert error == {"code": "unauthorized", "retryable": False}
                     assert headers["WWW-Authenticate"] == "Bearer"
                 created = []
                 for _ in range(2):
@@ -124,7 +124,7 @@ def main():
                 ):
                     request("/v1/sessions", "POST", payload, expected=status)
                 missing, _ = request("/v1/sessions/synthetic-missing", expected=404)
-                assert missing == {"code": "session_not_found"}
+                assert missing == {"code": "session_not_found", "retryable": False}
                 listing, _ = request("/v1/sessions")
                 assert sorted(listing["sessions"], key=lambda x: x["id"]) == sorted(created, key=lambda x: x["id"])
                 print("PASS: real localhost health/models/auth/create/get/list/invalid-input/size-limit checks")
