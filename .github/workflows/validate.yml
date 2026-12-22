@@ -31,6 +31,8 @@ jobs:
         run: go test -race ./... -count=1 -timeout=120s
       - name: Run startup verification with synthetic configuration
         run: python3 tests/test_bridge_startup.py
+      - name: Run memory worker tests
+        run: python3 -m unittest discover -s worker
       - name: Check documentation, website, and common credential patterns
         run: python3 scripts/check_repository.py
       - name: Check JavaScript syntax

@@ -40,7 +40,9 @@ Work runs in one-week sprints. [PLAN.md](PLAN.md) is the sole action list and ho
 | --- | --- |
 | `cmd/bridge/` | Go実装と隣接test / Go implementation and adjacent tests |
 | `cmd/bridgectl/` | 最小CLI（S4-0）。HTTPだけでserverを使う / The minimal CLI (S4-0), which uses the server over HTTP only |
-| `internal/` | `ollama`：Ollama adapter（S2-3）。`cli`：最小CLIの処理 / `ollama`: the Ollama adapter (S2-3); `cli`: the minimal CLI's logic |
+| `internal/` | `ollama`：Ollama adapter（S2-3）。`cli`：最小CLIの処理。`memory`：記憶workerのclient（S3-1、server未接続） / `ollama`: the Ollama adapter (S2-3); `cli`: the minimal CLI's logic; `memory`: the memory worker's client (S3-1, not yet wired into the server) |
+| `worker/` | Pythonの記憶workerとtest（S3-1）。仮のstoreで、Mem0は未接続 / The Python memory worker and its tests (S3-1), with a temporary store; Mem0 is not connected |
+| `contracts/` | GoとPythonのtestが両方読む契約の例 / Contract examples read by both the Go and Python tests |
 | `tests/` | 合成設定での起動test / Startup test with synthetic configuration |
 | `scripts/` | link・website構造・秘密のpatternの検査 / Checks for links, website structure and common secret patterns |
 | `website/` | 日英の公開説明site。固定の合成例だけ / Public JA/EN site with fixed synthetic examples only |
@@ -49,15 +51,16 @@ Work runs in one-week sprints. [PLAN.md](PLAN.md) is the sole action list and ho
 
 ## 確認する / Check the code
 
-go.modはGo 1.25.0を宣言し、検証にはWindows Go 1.26.0を使っています。model・memory packageは不要です。起動testは合成設定を子processだけに渡し、127.0.0.1:8080を使います。
+go.modはGo 1.25.0を宣言し、検証にはWindows Go 1.26.0を使っています。model・memory packageは不要です。記憶workerのtestはPythonの標準libraryだけを使い、Python 3.13で確認しました。起動testは合成設定を子processだけに渡し、127.0.0.1:8080を使います。
 
-go.mod declares Go 1.25.0, and verification uses Windows Go 1.26.0. No model or memory packages are needed. The startup test passes synthetic configuration only to child processes and uses 127.0.0.1:8080.
+go.mod declares Go 1.25.0, and verification uses Windows Go 1.26.0. No model or memory packages are needed. The memory worker's tests use only the Python standard library and were checked with Python 3.13. The startup test passes synthetic configuration only to child processes and uses 127.0.0.1:8080.
 
 ```sh
 gofmt -l .
 go vet ./...
 go test -race ./... -count=1
 python tests/test_bridge_startup.py
+python -m unittest discover -s worker
 python scripts/check_repository.py
 node --check website/assets/demo.js
 ```

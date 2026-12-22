@@ -1,0 +1,807 @@
+{
+  "about": "Examples of the contract between the Go bridge and the memory worker (S3-1). The Go and Python tests both read this file. The steps run in order against one worker. All data is synthetic.",
+  "token": "synthetic-worker-secret",
+  "steps": [
+    {
+      "name": "a new session has no memories",
+      "operation": "list",
+      "request": {
+        "schema_version": "1",
+        "scope": {
+          "lab_id": "lab-a",
+          "user_id": "user-1",
+          "session_id": "s1"
+        }
+      },
+      "status": 200,
+      "response": {
+        "schema_version": "1",
+        "memories": []
+      }
+    },
+    {
+      "name": "ingest a question and its answer",
+      "operation": "ingest",
+      "request": {
+        "schema_version": "1",
+        "scope": {
+          "lab_id": "lab-a",
+          "user_id": "user-1",
+          "session_id": "s1"
+        },
+        "operation_id": "op-1",
+        "messages": [
+          {
+            "id": "user1",
+            "role": "user",
+            "content": "The report deadline is November 12."
+          },
+          {
+            "id": "answer1",
+            "role": "assistant",
+            "content": "Noted: November 12."
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "schema_version": "1",
+        "memories": [
+          {
+            "id": "mem-1",
+            "text": "The report deadline is November 12.",
+            "source_ids": [
+              "user1"
+            ]
+          },
+          {
+            "id": "mem-2",
+            "text": "Noted: November 12.",
+            "source_ids": [
+              "answer1"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "ingest the correction",
+      "operation": "ingest",
+      "request": {
+        "schema_version": "1",
+        "scope": {
+          "lab_id": "lab-a",
+          "user_id": "user-1",
+          "session_id": "s1"
+        },
+        "operation_id": "op-2",
+        "messages": [
+          {
+            "id": "user2",
+            "role": "user",
+            "content": "Correction: the deadline is November 15."
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "schema_version": "1",
+        "memories": [
+          {
+            "id": "mem-3",
+            "text": "Correction: the deadline is November 15.",
+            "source_ids": [
+              "user2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "replaying the same operation returns the recorded result",
+      "operation": "ingest",
+      "request": {
+        "schema_version": "1",
+        "scope": {
+          "lab_id": "lab-a",
+          "user_id": "user-1",
+          "session_id": "s1"
+        },
+        "operation_id": "op-2",
+        "messages": [
+          {
+            "id": "user2",
+            "role": "user",
+            "content": "Correction: the deadline is November 15."
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "schema_version": "1",
+        "memories": [
+          {
+            "id": "mem-3",
+            "text": "Correction: the deadline is November 15.",
+            "source_ids": [
+              "user2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "the same operation ID with other content is refused",
+      "operation": "ingest",
+      "request": {
+        "schema_version": "1",
+        "scope": {
+          "lab_id": "lab-a",
+          "user_id": "user-1",
+          "session_id": "s1"
+        },
+        "operation_id": "op-2",
+        "messages": [
+          {
+            "id": "user2",
+            "role": "user",
+            "content": "Correction: the deadline is November 16."
+          }
+        ]
+      },
+      "status": 409,
+      "response": {
+        "code": "operation_conflict",
+        "retryable": false
+      }
+    },
+    {
+      "name": "neither the replay nor the refusal wrote anything",
+      "operation": "list",
+      "request": {
+        "schema_version": "1",
+        "scope": {
+          "lab_id": "lab-a",
+          "user_id": "user-1",
+          "session_id": "s1"
+        }
+      },
+      "status": 200,
+      "response": {
+        "schema_version": "1",
+        "memories": [
+          {
+            "id": "mem-1",
+            "text": "The report deadline is November 12.",
+            "source_ids": [
+              "user1"
+            ]
+          },
+          {
+            "id": "mem-2",
+            "text": "Noted: November 12.",
+            "source_ids": [
+              "answer1"
+            ]
+          },
+          {
+            "id": "mem-3",
+            "text": "Correction: the deadline is November 15.",
+            "source_ids": [
+              "user2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "search returns the best match first, then the newest",
+      "operation": "search",
+      "request": {
+        "schema_version": "1",
+        "scope": {
+          "lab_id": "lab-a",
+          "user_id": "user-1",
+          "session_id": "s1"
+        },
+        "query": "deadline correction",
+        "limit": 5
+      },
+      "status": 200,
+      "response": {
+        "schema_version": "1",
+        "memories": [
+          {
+            "id": "mem-3",
+            "text": "Correction: the deadline is November 15.",
+            "source_ids": [
+              "user2"
+            ]
+          },
+          {
+            "id": "mem-1",
+            "text": "The report deadline is November 12.",
+            "source_ids": [
+              "user1"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "search respects the limit",
+      "operation": "search",
+      "request": {
+        "schema_version": "1",
+        "scope": {
+          "lab_id": "lab-a",
+          "user_id": "user-1",
+          "session_id": "s1"
+        },
+        "query": "deadline correction",
+        "limit": 1
+      },
+      "status": 200,
+      "response": {
+        "schema_version": "1",
+        "memories": [
+          {
+            "id": "mem-3",
+            "text": "Correction: the deadline is November 15.",
+            "source_ids": [
+              "user2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "search without a match is empty, not an error",
+      "operation": "search",
+      "request": {
+        "schema_version": "1",
+        "scope": {
+          "lab_id": "lab-a",
+          "user_id": "user-1",
+          "session_id": "s1"
+        },
+        "query": "weather",
+        "limit": 5
+      },
+      "status": 200,
+      "response": {
+        "schema_version": "1",
+        "memories": []
+      }
+    },
+    {
+      "name": "another session finds nothing",
+      "operation": "search",
+      "request": {
+        "schema_version": "1",
+        "scope": {
+          "lab_id": "lab-a",
+          "user_id": "user-1",
+          "session_id": "s2"
+        },
+        "query": "deadline",
+        "limit": 5
+      },
+      "status": 200,
+      "response": {
+        "schema_version": "1",
+        "memories": []
+      }
+    },
+    {
+      "name": "another user finds nothing",
+      "operation": "search",
+      "request": {
+        "schema_version": "1",
+        "scope": {
+          "lab_id": "lab-a",
+          "user_id": "user-2",
+          "session_id": "s1"
+        },
+        "query": "deadline",
+        "limit": 5
+      },
+      "status": 200,
+      "response": {
+        "schema_version": "1",
+        "memories": []
+      }
+    },
+    {
+      "name": "another lab finds nothing",
+      "operation": "search",
+      "request": {
+        "schema_version": "1",
+        "scope": {
+          "lab_id": "lab-b",
+          "user_id": "user-1",
+          "session_id": "s1"
+        },
+        "query": "deadline",
+        "limit": 5
+      },
+      "status": 200,
+      "response": {
+        "schema_version": "1",
+        "memories": []
+      }
+    },
+    {
+      "name": "another session's delete removes nothing here",
+      "operation": "delete",
+      "request": {
+        "schema_version": "1",
+        "scope": {
+          "lab_id": "lab-a",
+          "user_id": "user-1",
+          "session_id": "s2"
+        },
+        "operation_id": "op-3"
+      },
+      "status": 200,
+      "response": {
+        "schema_version": "1",
+        "deleted": 0
+      }
+    },
+    {
+      "name": "delete clears the session",
+      "operation": "delete",
+      "request": {
+        "schema_version": "1",
+        "scope": {
+          "lab_id": "lab-a",
+          "user_id": "user-1",
+          "session_id": "s1"
+        },
+        "operation_id": "op-3"
+      },
+      "status": 200,
+      "response": {
+        "schema_version": "1",
+        "deleted": 3
+      }
+    },
+    {
+      "name": "replaying the delete returns the recorded count",
+      "operation": "delete",
+      "request": {
+        "schema_version": "1",
+        "scope": {
+          "lab_id": "lab-a",
+          "user_id": "user-1",
+          "session_id": "s1"
+        },
+        "operation_id": "op-3"
+      },
+      "status": 200,
+      "response": {
+        "schema_version": "1",
+        "deleted": 3
+      }
+    },
+    {
+      "name": "an operation ID is shared by ingest and delete",
+      "operation": "ingest",
+      "request": {
+        "schema_version": "1",
+        "scope": {
+          "lab_id": "lab-a",
+          "user_id": "user-1",
+          "session_id": "s1"
+        },
+        "operation_id": "op-3",
+        "messages": [
+          {
+            "id": "user3",
+            "role": "user",
+            "content": "Hello."
+          }
+        ]
+      },
+      "status": 409,
+      "response": {
+        "code": "operation_conflict",
+        "retryable": false
+      }
+    },
+    {
+      "name": "a late replay of an old ingest returns its result",
+      "operation": "ingest",
+      "request": {
+        "schema_version": "1",
+        "scope": {
+          "lab_id": "lab-a",
+          "user_id": "user-1",
+          "session_id": "s1"
+        },
+        "operation_id": "op-1",
+        "messages": [
+          {
+            "id": "user1",
+            "role": "user",
+            "content": "The report deadline is November 12."
+          },
+          {
+            "id": "answer1",
+            "role": "assistant",
+            "content": "Noted: November 12."
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "schema_version": "1",
+        "memories": [
+          {
+            "id": "mem-1",
+            "text": "The report deadline is November 12.",
+            "source_ids": [
+              "user1"
+            ]
+          },
+          {
+            "id": "mem-2",
+            "text": "Noted: November 12.",
+            "source_ids": [
+              "answer1"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "and does not bring the memories back",
+      "operation": "list",
+      "request": {
+        "schema_version": "1",
+        "scope": {
+          "lab_id": "lab-a",
+          "user_id": "user-1",
+          "session_id": "s1"
+        }
+      },
+      "status": 200,
+      "response": {
+        "schema_version": "1",
+        "memories": []
+      }
+    },
+    {
+      "name": "the wrong secret is refused",
+      "operation": "list",
+      "request": {
+        "schema_version": "1",
+        "scope": {
+          "lab_id": "lab-a",
+          "user_id": "user-1",
+          "session_id": "s1"
+        }
+      },
+      "status": 401,
+      "response": {
+        "code": "unauthorized",
+        "retryable": false
+      },
+      "token": "synthetic-wrong-secret"
+    },
+    {
+      "name": "invalid: unknown field",
+      "operation": "list",
+      "request": {
+        "schema_version": "1",
+        "scope": {
+          "lab_id": "lab-a",
+          "user_id": "user-1",
+          "session_id": "s1"
+        },
+        "admin": true
+      },
+      "status": 422,
+      "response": {
+        "code": "invalid_request",
+        "retryable": false
+      },
+      "worker_only": true
+    },
+    {
+      "name": "invalid: missing scope",
+      "operation": "list",
+      "request": {
+        "schema_version": "1"
+      },
+      "status": 422,
+      "response": {
+        "code": "invalid_request",
+        "retryable": false
+      },
+      "worker_only": true
+    },
+    {
+      "name": "invalid: another schema version",
+      "operation": "list",
+      "request": {
+        "schema_version": "2",
+        "scope": {
+          "lab_id": "lab-a",
+          "user_id": "user-1",
+          "session_id": "s1"
+        }
+      },
+      "status": 422,
+      "response": {
+        "code": "invalid_request",
+        "retryable": false
+      },
+      "worker_only": true
+    },
+    {
+      "name": "invalid: unknown scope field",
+      "operation": "list",
+      "request": {
+        "schema_version": "1",
+        "scope": {
+          "lab_id": "lab-a",
+          "user_id": "user-1",
+          "session_id": "s1",
+          "role": "admin"
+        }
+      },
+      "status": 422,
+      "response": {
+        "code": "invalid_request",
+        "retryable": false
+      },
+      "worker_only": true
+    },
+    {
+      "name": "invalid: blank session ID",
+      "operation": "list",
+      "request": {
+        "schema_version": "1",
+        "scope": {
+          "lab_id": "lab-a",
+          "user_id": "user-1",
+          "session_id": " "
+        }
+      },
+      "status": 422,
+      "response": {
+        "code": "invalid_request",
+        "retryable": false
+      },
+      "worker_only": true
+    },
+    {
+      "name": "invalid: scope part is a number",
+      "operation": "list",
+      "request": {
+        "schema_version": "1",
+        "scope": {
+          "lab_id": "lab-a",
+          "user_id": 1,
+          "session_id": "s1"
+        }
+      },
+      "status": 422,
+      "response": {
+        "code": "invalid_request",
+        "retryable": false
+      },
+      "worker_only": true
+    },
+    {
+      "name": "invalid: ingest without an operation ID",
+      "operation": "ingest",
+      "request": {
+        "schema_version": "1",
+        "scope": {
+          "lab_id": "lab-a",
+          "user_id": "user-1",
+          "session_id": "s1"
+        },
+        "messages": [
+          {
+            "id": "user1",
+            "role": "user",
+            "content": "Hi."
+          }
+        ]
+      },
+      "status": 422,
+      "response": {
+        "code": "invalid_request",
+        "retryable": false
+      },
+      "worker_only": true
+    },
+    {
+      "name": "invalid: no messages",
+      "operation": "ingest",
+      "request": {
+        "schema_version": "1",
+        "scope": {
+          "lab_id": "lab-a",
+          "user_id": "user-1",
+          "session_id": "s1"
+        },
+        "operation_id": "op-9",
+        "messages": []
+      },
+      "status": 422,
+      "response": {
+        "code": "invalid_request",
+        "retryable": false
+      },
+      "worker_only": true
+    },
+    {
+      "name": "invalid: system role",
+      "operation": "ingest",
+      "request": {
+        "schema_version": "1",
+        "scope": {
+          "lab_id": "lab-a",
+          "user_id": "user-1",
+          "session_id": "s1"
+        },
+        "operation_id": "op-9",
+        "messages": [
+          {
+            "id": "x",
+            "role": "system",
+            "content": "Hi."
+          }
+        ]
+      },
+      "status": 422,
+      "response": {
+        "code": "invalid_request",
+        "retryable": false
+      },
+      "worker_only": true
+    },
+    {
+      "name": "invalid: two messages share an ID",
+      "operation": "ingest",
+      "request": {
+        "schema_version": "1",
+        "scope": {
+          "lab_id": "lab-a",
+          "user_id": "user-1",
+          "session_id": "s1"
+        },
+        "operation_id": "op-9",
+        "messages": [
+          {
+            "id": "x",
+            "role": "user",
+            "content": "Hi."
+          },
+          {
+            "id": "x",
+            "role": "user",
+            "content": "Ho."
+          }
+        ]
+      },
+      "status": 422,
+      "response": {
+        "code": "invalid_request",
+        "retryable": false
+      },
+      "worker_only": true
+    },
+    {
+      "name": "invalid: blank content",
+      "operation": "ingest",
+      "request": {
+        "schema_version": "1",
+        "scope": {
+          "lab_id": "lab-a",
+          "user_id": "user-1",
+          "session_id": "s1"
+        },
+        "operation_id": "op-9",
+        "messages": [
+          {
+            "id": "x",
+            "role": "user",
+            "content": "  "
+          }
+        ]
+      },
+      "status": 422,
+      "response": {
+        "code": "invalid_request",
+        "retryable": false
+      },
+      "worker_only": true
+    },
+    {
+      "name": "invalid: limit is zero",
+      "operation": "search",
+      "request": {
+        "schema_version": "1",
+        "scope": {
+          "lab_id": "lab-a",
+          "user_id": "user-1",
+          "session_id": "s1"
+        },
+        "query": "deadline",
+        "limit": 0
+      },
+      "status": 422,
+      "response": {
+        "code": "invalid_request",
+        "retryable": false
+      },
+      "worker_only": true
+    },
+    {
+      "name": "invalid: limit is true",
+      "operation": "search",
+      "request": {
+        "schema_version": "1",
+        "scope": {
+          "lab_id": "lab-a",
+          "user_id": "user-1",
+          "session_id": "s1"
+        },
+        "query": "deadline",
+        "limit": true
+      },
+      "status": 422,
+      "response": {
+        "code": "invalid_request",
+        "retryable": false
+      },
+      "worker_only": true
+    },
+    {
+      "name": "invalid: limit is too large",
+      "operation": "search",
+      "request": {
+        "schema_version": "1",
+        "scope": {
+          "lab_id": "lab-a",
+          "user_id": "user-1",
+          "session_id": "s1"
+        },
+        "query": "deadline",
+        "limit": 51
+      },
+      "status": 422,
+      "response": {
+        "code": "invalid_request",
+        "retryable": false
+      },
+      "worker_only": true
+    },
+    {
+      "name": "invalid: blank query",
+      "operation": "search",
+      "request": {
+        "schema_version": "1",
+        "scope": {
+          "lab_id": "lab-a",
+          "user_id": "user-1",
+          "session_id": "s1"
+        },
+        "query": "",
+        "limit": 5
+      },
+      "status": 422,
+      "response": {
+        "code": "invalid_request",
+        "retryable": false
+      },
+      "worker_only": true
+    }
+  ]
+}
