@@ -43,6 +43,12 @@ type GenerateResult struct {
 	Content      string
 	InputTokens  int
 	OutputTokens int
+	// UsageKnown is false when the provider did not report both counts; the
+	// counts are then 0 and must be read as missing, not as zero (S2-3).
+	UsageKnown bool
+	// Truncated is true when the answer stopped at the output limit (S2-3).
+	// Both flags reach the turn record in S5-3.
+	Truncated bool
 }
 
 type ModelClient interface {

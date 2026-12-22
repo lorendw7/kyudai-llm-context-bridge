@@ -9,6 +9,16 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
+)
+
+// Research-phase values (S2-3 proposal). Their production values are part of
+// L4-9. One worker matches one local GPU; the timeout leaves room for the
+// first call, which loads the model into memory.
+const (
+	generationWorkers = 1
+	maxWaitingTurns   = 8
+	generationTimeout = 5 * time.Minute
 )
 
 func healthHandler(w http.ResponseWriter, r *http.Request) {
@@ -32,9 +42,9 @@ func newAPIHandler(
 	return newAPIMux(auth, store, allowlist)
 }
 
-// newAPIHandlerWithTurns adds the L4-8 turn routes. main does not use it
-// yet: it is wired in S2-3 together with the Ollama adapter, so no fake
-// model enters the real program (user decision, 2026-12-17).
+// newAPIHandlerWithTurns adds the L4-8 turn routes. main wires it in S2-3
+// together with the Ollama adapter, so no fake model enters the real program
+// (user decision, 2026-12-17).
 func newAPIHandlerWithTurns(
 	auth TokenAuthenticator,
 	allowlist ModelAllowlist,
@@ -84,8 +94,22 @@ func main() {
 		log.Fatal("Invalid listen configuration: ", err)
 	}
 
-	store := NewMemorySessionStore()
-	handler := newAPIHandler(auth, store, allowlist)
+	models, err := ollamaFromEnvironment()
+	if err != nil {
+		log.Fatal("Invalid Ollama configuration: ", err)
+	}
+
+	store, err := NewMemorySessionStoreWithLimit(maxWaitingTurns)
+	if err != nil {
+		log.Fatal("Invalid store configuration: ", err)
+	}
+
+	executor, err := NewExecutor(store, models, generationWorkers, generationTimeout)
+	if err != nil {
+		log.Fatal("Invalid executor configuration: ", err)
+	}
+
+	handler := newAPIHandlerWithTurns(auth, allowlist, TurnService{store: store, executor: executor})
 
 	listener, err := net.Listen("tcp", address)
 	if err != nil {
@@ -99,6 +123,9 @@ func main() {
 
 	err = serve(ctx, newServer(handler), listener, shutdownTimeout)
 	stop()
+	// HTTP has stopped admitting; finish queued turns before exiting. Turns at
+	// shutdown are settled properly in L4-9.
+	executor.Close()
 
 	if err != nil {
 		log.Fatal("Server stopped: ", err)
