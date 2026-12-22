@@ -64,6 +64,7 @@ Goal (confirmed by the user on 2026-12-18): wire the Ollama adapter (S2-3) into 
 | S6-1 玄界の環境調査 / Genkai environment survey | 2026-12-18に本人が [login調査](scripts/genkai/s6_1_login_survey.sh) と [smoke job](scripts/genkai/s6_1_smoke.sh) を実行し、12-22に出力を持ち帰った。実測：B群の1 nodeにNVIDIA H100が4枚（各95,830 MiB、driver 620.70.10）、memory 1007 GiB、120 CPU。計算nodeからOllama registry・Hugging Face・GitHubへHTTPSで届く。user権限で127.0.0.1の待受と、homeと `/tmp` からの実行ができる。jobのscriptは3秒で終了。login nodeはRHEL 8.10・glibc 2.28で、`singularity-ce/4.1.3` のmoduleがある。推定：Ollama v0.40.25の[公式Dockerfile](https://github.com/ollama/ollama/blob/v0.40.25/Dockerfile)（2026-12-22参照）はAlmaLinux 8でbuildするため、そのまま動く見込みだが未実行。保存容量：`/home` の上限1024 GBのうち143 GBを使用（12-22）。二つ目のsmoke job（[script](scripts/genkai/s6_1_ollama_smoke.sh) を作成）は12-22に玄界で合格（243秒）：user権限のOllama v0.40.25がloopbackで動き、二つのmodelのdigestが記録と一致し、A → B → Aの順の単発の質問に三回とも「November 15」と答えた。context 8192で両方を載せた時のGPU memoryは40,569 MiB / 95,830 MiB。初回の呼出しはQwen3.8が143秒、Gemma 4が57秒（多くは読込み）、載った後は0.12秒。いずれも一回の観測。残り：jobの消費pointの記録 / On 2026-12-18 the user ran the [login survey](scripts/genkai/s6_1_login_survey.sh) and the [smoke job](scripts/genkai/s6_1_smoke.sh), and brought the output back on 12-22. Measured: one Node Group B node has four NVIDIA H100 GPUs (95,830 MiB each, driver 620.70.10), 1007 GiB of memory and 120 CPUs. The compute node reaches the Ollama registry, Hugging Face and GitHub over HTTPS. With user privileges a process can listen on 127.0.0.1 and run from home and `/tmp`. The job script finished in 3 seconds. The login node has RHEL 8.10 with glibc 2.28 and a `singularity-ce/4.1.3` module. Inferred: the [official Dockerfile](https://github.com/ollama/ollama/blob/v0.40.25/Dockerfile) of Ollama v0.40.25 (accessed 2026-12-22) builds on AlmaLinux 8, so it is expected to run as is, but it has not been run. Storage: 143 GB of the 1024 GB `/home` quota is used (12-22). The [second smoke job](scripts/genkai/s6_1_ollama_smoke.sh) passed on Genkai on 12-22 (243 seconds): Ollama v0.40.25 ran on loopback with user privileges, both model digests matched the record, and separate single questions in the order A → B → A were all answered "November 15". With both models loaded at context 8192, GPU memory was 40,569 of 95,830 MiB. The first call took 143 seconds for Qwen3.8 and 57 for Gemma 4, mostly loading, and 0.12 seconds once loaded. Each is a single observation. Remaining: recording the points a job uses |
 | S2-1 modelの選定 / Model selection | 2026-12-22に本人がQwen3.8とGemma 4を選び、version・license・digestを[技術構成](#stack)に記録。保存容量は足りる。assistantが、digestを照合し中断から再開できる [取得script](scripts/genkai/s2_1_fetch.sh) を書き、偽serverで確認した。同日に本人が取得（約40 GB）を許可した。12-22に本人が玄界での取得完了を報告。smoke jobで両modelのdigestの一致を確認し、完了 / On 2026-12-22 the user chose Qwen3.8 and Gemma 4; versions, licenses and digests are in the [technology stack](#stack). The storage quota is sufficient. The assistant wrote a [download script](scripts/genkai/s2_1_fetch.sh) that verifies digests and resumes after interruption, checked against a fake server. The user approved the download (about 40 GB) the same day. On 12-22 the user reported that the download on Genkai finished; the smoke job confirmed both model digests. Done |
 | P1 実modelでのA → B → A / A → B → A with real models | 2026-12-22に玄界で合格（[完了記録](#done)） / Passed on Genkai on 2026-12-22 (see the [done log](#done)) |
+| S3-1 Goとworkerの契約 / The Go-to-worker contract | 2026-12-22に着手。本人が操作の範囲・待ち方・認証を決定（[決定記録](#memory-contract)）。本人の予測：同じ `operation_id` で内容が違えば拒否する。assistantが実装中 / Started on 2026-12-22. The user decided the operations, the waiting style and authentication (see the [decision log](#memory-contract)). The user's prediction: refuse the same `operation_id` with different content. The assistant is implementing it |
 
 **Sprint 2（2026-12-16〜12-18、本人の希望で早く終了） / Sprint 2 (2026-12-16 to 12-18, closed early at the user's request)**：L4-8完了（[完了記録](#done)）。S6-1はSprint 3へ持ち越し。振り返りはSprint 3の終わりに二つまとめて行う（assistantの提案） / L4-8 done (see the [done log](#done)). S6-1 carries over to Sprint 3. Both retrospectives are held together at the end of Sprint 3 (the assistant's proposal).
 
@@ -291,6 +292,32 @@ User (chosen from the assistant's proposal):
 - Requests use `stream:false` and `think:false`, so no reasoning text is generated or carried into history after a switch.
 - Proposal: a broken response gives a distinct error for malformed JSON, model mismatch, `done` not true and an empty answer, and the turn becomes `failed`. Unknown fields are ignored, because Ollama adds fields over time. `UsageKnown` and `Truncated` travel up to `GenerateResult`; storing them on the turn is S5-3.
 
+<a id="memory-contract"></a>
+
+### 記憶workerとの契約（S3-1） / Contract with the memory worker (S3-1)
+
+2026-12-22 利用者（assistantの提案から選択）：
+- 操作は `ingest`・`search`・`list`・`delete` の4つ。以前の提案の `export` と `operation-status` はservice段階で扱う。
+- `ingest` は処理が終わるまで待って結果を返す。書込みの操作は `operation_id` を持ち、同じIDと同じ内容の再送は記録した結果を返し、二度書かない。
+- Goとworkerは起動時に環境変数で渡す共有秘密で認証する。fileにも出力にも書かない。
+
+提案（assistant）：
+- loopbackのHTTP/JSONで、routeは `GET /health`（公開）と `POST /v1/ingest`・`/v1/search`・`/v1/list`・`/v1/delete`。scopeと検索文をURLに出さないため、読取りもPOSTにする。
+- 全要求が `schema_version` と `scope`（`lab_id`・`user_id`・`session_id`）を持ち、記憶はsessionごとに分ける。記憶は `id`・`text`・`source_ids`（元のmessage ID）で返し、Mem0の型を外に出さない。
+- errorは `code` と `retryable`。401 `unauthorized`、409 `operation_conflict`（同じIDで内容が違う）、413 `request_too_large`、422 `invalid_request`（未知のfieldを含む）、503 `store_unavailable`（これだけ `retryable`）。
+- S3-1のworkerはPythonの標準libraryとmemory上の仮のstoreだけで動かす。仮の検索は語の一致で、意味の近さはS3-2で扱う。Mem0・Qdrant・embedderの導入は含まない。同じfixtureをGoとPythonの両方のtestが読む。
+
+2026-12-22, user (chosen from the assistant's proposal):
+- Four operations: `ingest`, `search`, `list` and `delete`. `export` and `operation-status` from the earlier proposal move to the service phase.
+- `ingest` waits until the work is finished and returns the result. Writing operations carry an `operation_id`; resending the same ID with the same content returns the recorded result and never writes twice.
+- Go and the worker authenticate with a shared secret passed in environment variables at startup. It is never written to a file or to output.
+
+Proposal (assistant):
+- HTTP/JSON on loopback, with `GET /health` (public) and `POST /v1/ingest`, `/v1/search`, `/v1/list` and `/v1/delete`. Reads also use POST so that the scope and the query never appear in a URL.
+- Every request carries `schema_version` and `scope` (`lab_id`, `user_id` and `session_id`), and memories are separated per session. A memory is returned as `id`, `text` and `source_ids` (the original message IDs); Mem0 types stay inside the worker.
+- Errors carry `code` and `retryable`: 401 `unauthorized`, 409 `operation_conflict` (same ID, different content), 413 `request_too_large`, 422 `invalid_request` (including unknown fields) and 503 `store_unavailable`, the only retryable one.
+- In S3-1 the worker runs on the Python standard library with a temporary in-memory store. Its search is word matching; closeness in meaning belongs to S3-2. Installing Mem0, Qdrant or an embedder is not included. The Go and Python tests read the same fixtures.
+
 <a id="restart"></a>
 
 ### 再起動時の回復 / Recovery on restart（提案、service段階 / proposal, service phase）
@@ -324,7 +351,6 @@ model呼出しの前に `generating` を保存し、回答・usage・`answer_sav
 | 呼出し側ごとの認証 / Per-caller authentication | 呼出し側ごとのtokenと `user_id`。repositoryの外のfileからhashで読む / A token and `user_id` per caller, loaded as hashes from a file outside the repository | L4-10 |
 | 濫用の上限 / Abuse limits | 呼出し側ごとのtoken bucketと同時turn数、超過は429と再試行時刻 / Per-caller token bucket and concurrent-turn cap; excess returns 429 with a retry time | L4-11 |
 | 保存dataの暗号化 / Encrypting stored data | まずfileの権限とbackupの置き場所、暗号化は脅威の整理の後 / File permissions and backup placement first; decide encryption after the threat model | S2-9 |
-| Goとworkerの認証 / Go-to-worker authentication | 起動時に作る共有秘密をloopbackのheaderで渡す / A shared secret generated at startup, passed in a header over loopback | S3-1 |
 | 記憶更新が回復しないturn / A turn whose memory update never recovers | 所有者が「記憶未反映で完了」を明示し、出典に記録 / An explicit owner action to complete with memory not applied, recorded in provenance | S3-5 |
 | CLIのlocal状態 / Local state of the CLI | 状態fileなし。binaryの構成は2026-12-21に決定済み（[S4-0](#next-model)） / No state file. The binary layout was settled on 2026-12-21 ([S4-0](#next-model)) | S4-1、S4-3 |
 | 待機中のCtrl+C / Ctrl+C while waiting | 待機だけを止め、turnは続ける。取消は `turn cancel` / Stop waiting only and let the turn continue; cancellation is `turn cancel` | S4-3 |
