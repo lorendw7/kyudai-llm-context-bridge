@@ -3,12 +3,16 @@
 
 The contract is in PLAN.md ("Contract with the memory worker"), and its
 examples are in contracts/memory-v1.json, which the Go and Python tests both
-read. This version uses only the standard library and a temporary in-memory
-store: everything is lost when the process stops. Mem0 replaces the store in
-S3-2 and S3-3 without changing the contract.
+read. It uses only the standard library and keeps memories in this process:
+everything is lost when it stops. With an embedding model it searches by
+meaning (S3-2); without one it matches words, for tests. Mem0 follows in S3-3.
 
     BRIDGE_WORKER_TOKEN    shared secret, at least 16 characters (required)
     BRIDGE_WORKER_ADDRESS  loopback IP and port (default 127.0.0.1:8090)
+    BRIDGE_WORKER_EMBEDDING_MODEL  Ollama embedding model, such as bge-m3
+                                   (unset: word matching)
+    BRIDGE_WORKER_OLLAMA_ADDRESS   loopback IP and port of Ollama
+                                   (default 127.0.0.1:11434)
 """
 
 from __future__ import annotations
@@ -20,10 +24,15 @@ import ipaddress
 import json
 import os
 import re
+import socket
 import sys
 import threading
-from dataclasses import dataclass
+import time
 from typing import Any, Callable, Protocol
+
+from memory_types import Memory, Scope, SourceMessage, StoreUnavailable
+from ollama_embedder import OllamaEmbedder
+from semantic_store import SemanticStore
 
 SCHEMA_VERSION = "1"
 MAX_BODY_BYTES = 256 * 1024
@@ -31,33 +40,7 @@ MAX_ID_LENGTH = 200
 MAX_MESSAGES = 100
 MAX_SEARCH_LIMIT = 50
 MIN_TOKEN_LENGTH = 16
-
-
-@dataclass(frozen=True)
-class Scope:
-    """Whose memory this is. Memories never cross a scope."""
-
-    lab_id: str
-    user_id: str
-    session_id: str
-
-
-@dataclass(frozen=True)
-class SourceMessage:
-    id: str
-    role: str
-    content: str
-
-
-@dataclass(frozen=True)
-class Memory:
-    id: str
-    text: str
-    source_ids: tuple[str, ...]  # the messages it came from
-
-
-class StoreUnavailable(Exception):
-    """The store could not do the work and wrote nothing; try again later."""
+LINGER_SECONDS = 2
 
 
 class ContractError(Exception):
@@ -288,6 +271,28 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def _refuse(self, error: ContractError) -> None:
         self.close_connection = True  # the body may not have been read
         self._reply(error.status, {"code": error.code, "retryable": error.retryable})
+        self._finish_unread()
+
+    def _finish_unread(self) -> None:
+        """Let the caller receive the refusal before the connection closes.
+
+        Closing while part of the request is unread resets the connection,
+        and the caller may then lose the answer. So: say that we are done,
+        then discard what still arrives, up to a limit in size and time.
+        """
+        deadline = time.monotonic() + LINGER_SECONDS
+        remaining = 2 * MAX_BODY_BYTES
+        try:
+            self.wfile.flush()
+            self.connection.shutdown(socket.SHUT_WR)
+            while remaining > 0 and (left := deadline - time.monotonic()) > 0:
+                self.connection.settimeout(left)
+                data = self.connection.recv(65536)
+                if not data:
+                    break
+                remaining -= len(data)
+        except OSError:
+            pass
 
     def _reply(self, status: int, value: dict[str, Any]) -> None:
         data = json.dumps(value).encode()
@@ -318,16 +323,16 @@ class MemoryServer(http.server.ThreadingHTTPServer):
         super().__init__(address, Handler)
 
 
-def parse_address(raw: str) -> tuple[str, int]:
+def parse_address(name: str, raw: str) -> tuple[str, int]:
     host, separator, port = raw.rpartition(":")
     if not separator or not re.fullmatch(r"[0-9]{1,5}", port) or int(port) > 65535:
-        raise ValueError("BRIDGE_WORKER_ADDRESS must be a loopback IPv4 address and port")
+        raise ValueError(f"{name} must be a loopback IPv4 address and port")
     try:
         loopback = ipaddress.IPv4Address(host).is_loopback
     except ValueError:
         loopback = False
     if not loopback:
-        raise ValueError("BRIDGE_WORKER_ADDRESS must be a loopback IPv4 address and port")
+        raise ValueError(f"{name} must be a loopback IPv4 address and port")
     return host, int(port)
 
 
@@ -337,11 +342,18 @@ def main() -> int:
         print("BRIDGE_WORKER_TOKEN must be at least 16 visible ASCII characters", file=sys.stderr)
         return 2
     try:
-        address = parse_address(os.environ.get("BRIDGE_WORKER_ADDRESS") or "127.0.0.1:8090")
+        address = parse_address("BRIDGE_WORKER_ADDRESS",
+                                os.environ.get("BRIDGE_WORKER_ADDRESS") or "127.0.0.1:8090")
+        ollama = parse_address("BRIDGE_WORKER_OLLAMA_ADDRESS",
+                               os.environ.get("BRIDGE_WORKER_OLLAMA_ADDRESS") or "127.0.0.1:11434")
     except ValueError as error:
         print(error, file=sys.stderr)
         return 2
-    with MemoryServer(address, token, InMemoryStore()) as server:
+    model = os.environ.get("BRIDGE_WORKER_EMBEDDING_MODEL", "")
+    store: Store = InMemoryStore()
+    if model:
+        store = SemanticStore(OllamaEmbedder("http://%s:%d" % ollama, model))
+    with MemoryServer(address, token, store) as server:
         print("Memory worker at http://%s:%d" % server.server_address[:2], flush=True)
         try:
             server.serve_forever()

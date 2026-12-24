@@ -75,6 +75,12 @@ class HTTPTest(WorkerCase):
                     self.assertEqual(self.raw("POST", "/v1/" + operation, b"{}", headers),
                                      (401, {"code": "unauthorized", "retryable": False}))
 
+    def test_a_refusal_arrives_even_when_the_body_was_not_read(self):
+        body = b"x" * (worker.MAX_BODY_BYTES + 1)
+        for _ in range(20):
+            self.assertEqual(self.raw("POST", "/v1/ingest", body, {"Authorization": "Bearer wrong"})[0], 401)
+            self.assertEqual(self.post("ingest", body)[0], 413)
+
     def test_broken_bodies_are_invalid_requests(self):
         for body in (b"", b"not json", b"[]", b"null", b'{"schema_version":"1"', b"\xff\xfe",
                      b"[" * 100000, b'{"schema_version":"1","schema_version":"1","scope":{}}'):
@@ -168,6 +174,8 @@ class StartupTest(unittest.TestCase):
         cases = [{}, {"BRIDGE_WORKER_TOKEN": "short"}, {"BRIDGE_WORKER_TOKEN": "has spaces in the secret"}]
         cases += [{"BRIDGE_WORKER_TOKEN": TOKEN, "BRIDGE_WORKER_ADDRESS": address}
                   for address in ("0.0.0.0:8090", "localhost:8090", "192.168.0.1:8090", "127.0.0.1", "127.0.0.1:99999")]
+        cases += [{"BRIDGE_WORKER_TOKEN": TOKEN, "BRIDGE_WORKER_OLLAMA_ADDRESS": address}
+                  for address in ("192.168.0.1:11434", "localhost:11434")]
         for env in cases:
             with self.subTest(env):
                 done = self.start(**env)
