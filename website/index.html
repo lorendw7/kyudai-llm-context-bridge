@@ -51,13 +51,17 @@
               <a href="https://github.com/lorendw7/kyudai-llm-context-bridge/blob/main/PLAN.md">View plan <span aria-hidden="true">↗</span></a>
             </div>
             <div class="status-item">
-              <h3>Prototype complete: A → B → A with real models <time datetime="2026-12-22">2026-12-22</time></h3>
-              <p>On Kyushu University’s Genkai supercomputer, one conversation moved from Qwen3.8 27B to Gemma 4 31B and back over the HTTP API. Each model received the whole conversation so far. After the deadline was corrected with Gemma, Qwen answered “November 15”.</p>
-              <p>This is a single observation with synthetic messages, not an evaluation. Quality and token savings remain unmeasured. <a href="https://github.com/lorendw7/kyudai-llm-context-bridge/blob/main/PLAN.md#done">Read the record <span aria-hidden="true">↗</span></a></p>
+              <h3>Memory worker: search by meaning, then Mem0 <time datetime="2026-12-25">2026-12-25</time></h3>
+              <p>A Python worker finds memories by meaning, across English and Japanese, and links each one to its original message. It can also let Mem0 decide what to remember. It is not yet connected to the conversation server.</p>
+              <p>First observation: after a deadline was corrected from the 12th to the 15th, Mem0 kept both facts and returned the old one first. This is one small trial on a PC with semantic search only, not an evaluation. <a href="https://github.com/lorendw7/kyudai-llm-context-bridge/blob/main/PLAN.md#done">Read the record <span aria-hidden="true">↗</span></a></p>
             </div>
             <div class="status-item">
-              <h3>Next · Memory worker</h3>
-              <p>A contract between the Go bridge and a Python worker is being built (S3-1). Mem0 is not connected yet. Conversations live in memory and are lost when the server restarts.</p>
+              <h3>Prototype complete: A → B → A with real models <time datetime="2026-12-22">2026-12-22</time></h3>
+              <p>On Kyushu University’s Genkai supercomputer, one conversation moved from Qwen3.8 27B to Gemma 4 31B and back. Each model received the whole conversation so far, and the last reply gave the corrected date. This was also a single observation.</p>
+            </div>
+            <div class="status-item">
+              <h3>Next · Token counts, then a comparison</h3>
+              <p>Predict and measure how many tokens each model reads, then compare full history, summaries and Mem0. Larger models and the public LongMemEval dataset have been chosen for Genkai. Quality and token savings remain unmeasured.</p>
             </div>
           </aside>
         </div>
@@ -189,7 +193,7 @@
           <article>
             <span class="number">03</span>
             <h3>Python + Mem0 OSS</h3>
-            <p>The proposed worker will derive and retrieve memory within each user’s scope and link it back to the original messages.</p>
+            <p>The worker derives and retrieves memory within each session’s scope and links it back to the original messages. Connecting it to the Go bridge is still to come.</p>
           </article>
           <article>
             <span class="number">04</span>
@@ -277,7 +281,7 @@
         </div>
         <div class="footer-bottom">
           <span>© 2026 Context Bridge contributors · <a href="https://github.com/lorendw7/kyudai-llm-context-bridge/blob/main/LICENSE">MIT License</a></span>
-          <span>Site updated <time datetime="2026-12-22">December 22, 2026</time></span>
+          <span>Site updated <time datetime="2026-12-25">December 25, 2026</time></span>
           <a href="#main">Back to top ↑</a>
         </div>
       </div>

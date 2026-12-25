@@ -51,13 +51,17 @@
               <a href="https://github.com/lorendw7/kyudai-llm-context-bridge/blob/main/PLAN.md">計画を見る <span aria-hidden="true">↗</span></a>
             </div>
             <div class="status-item">
-              <h3>原型が完成：実モデルで A → B → A <time datetime="2026-12-22">2026-12-22</time></h3>
-              <p>九州大学のスーパーコンピュータ「玄界」で、一つの会話をHTTP API経由でQwen3.8 27BからGemma 4 31Bへ、そして再びQwenへ切り替えました。各モデルはそれまでの会話をすべて受け取りました。Gemmaの段階で締切を訂正した後、Qwenは「November 15」と答えました。</p>
-              <p>合成メッセージによる一回の観測で、評価ではありません。品質とトークン削減量は未測定です。<a href="https://github.com/lorendw7/kyudai-llm-context-bridge/blob/main/PLAN.md#done">記録を読む <span aria-hidden="true">↗</span></a></p>
+              <h3>記憶ワーカー：意味による検索とMem0 <time datetime="2026-12-25">2026-12-25</time></h3>
+              <p>Pythonのワーカーが、英語と日本語をまたいで意味の近い記憶を探し、それぞれを元のメッセージに結び付けます。何を記憶するかをMem0に任せることもできます。会話サーバーにはまだ接続していません。</p>
+              <p>最初の観測：締切を12日から15日に訂正した後、Mem0は両方の事実を残し、古い方を先に返しました。PC上で意味検索だけを使った小さな試行で、評価ではありません。<a href="https://github.com/lorendw7/kyudai-llm-context-bridge/blob/main/PLAN.md#done">記録を読む <span aria-hidden="true">↗</span></a></p>
             </div>
             <div class="status-item">
-              <h3>次の段階：記憶ワーカー</h3>
-              <p>GoブリッジとPythonワーカーの間の契約を作っています（S3-1）。Mem0はまだ接続していません。会話はメモリ上にあり、サーバーを再起動すると消えます。</p>
+              <h3>原型が完成：実モデルで A → B → A <time datetime="2026-12-22">2026-12-22</time></h3>
+              <p>九州大学のスーパーコンピュータ「玄界」で、一つの会話をQwen3.8 27BからGemma 4 31Bへ、そして再びQwenへ切り替えました。各モデルはそれまでの会話をすべて受け取り、最後の回答は訂正後の日付でした。これも一回の観測です。</p>
+            </div>
+            <div class="status-item">
+              <h3>次の段階：トークン数の測定と比較</h3>
+              <p>各モデルが読むトークン数を予測して測り、その後に全履歴・要約・Mem0を比べます。玄界で使う、より大きいモデルと公開データセットLongMemEvalを選びました。品質とトークン削減量は未測定です。</p>
             </div>
           </aside>
         </div>
@@ -189,7 +193,7 @@
           <article>
             <span class="number">03</span>
             <h3>Python + Mem0 OSS</h3>
-            <p>利用者ごとに範囲を分けて記憶を抽出・検索し、元のメッセージをたどれるようにする処理を提案しています。</p>
+            <p>セッションごとに範囲を分けて記憶を抽出・検索し、元のメッセージをたどれるようにします。Goブリッジへの接続はこれからです。</p>
           </article>
           <article>
             <span class="number">04</span>
@@ -277,7 +281,7 @@
         </div>
         <div class="footer-bottom">
           <span>© 2026 Context Bridge contributors · <a href="https://github.com/lorendw7/kyudai-llm-context-bridge/blob/main/LICENSE">MIT License</a></span>
-          <span>サイト更新 <time datetime="2026-12-22">2026年12月22日</time></span>
+          <span>サイト更新 <time datetime="2026-12-25">2026年12月25日</time></span>
           <a href="#main">ページ上部へ ↑</a>
         </div>
       </div>

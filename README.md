@@ -24,9 +24,9 @@ Selected Route A uses Go + Ollama + Mem0 OSS. Go manages conversations, authoriz
 
 ## 現在の状態 / Status
 
-2026-12-22に原型が完成しました。`/v1` のAPIと最小CLIで、一つの会話を実modelの間でA → B → Aと切り替えられます。玄界でQwen3.8 27BとGemma 4 31Bを使って一回確かめ、各modelはそれまでの会話をすべて読み、最後の回答は訂正後の日付でした。一回の観測で、評価ではありません。認証、session、turnの状態・再送・取消・期限、履歴の組み立て、Ollama adapterのtestが通っています。会話はmemoryだけにあり、再起動で消えます。記憶workerは契約（S3-1）と意味による検索（S3-2）まで動きますが、serverにはまだ接続していません。Mem0も未接続です。詳細は[完了記録](PLAN.md#done)、次の項目は[作業計画](PLAN.md#sprint)にあります。
+2026-12-22に原型が完成しました。`/v1` のAPIと最小CLIで、一つの会話を実modelの間でA → B → Aと切り替えられます。玄界でQwen3.8 27BとGemma 4 31Bを使って一回確かめ、各modelはそれまでの会話をすべて読み、最後の回答は訂正後の日付でした。一回の観測で、評価ではありません。認証、session、turnの状態・再送・取消・期限、履歴の組み立て、Ollama adapterのtestが通っています。会話はmemoryだけにあり、再起動で消えます。記憶workerは契約（S3-1）、意味による検索（S3-2）、Mem0 OSS（S3-3）まで動きますが、serverにはまだ接続していません。最初の観測では、訂正の後もMem0は両方の事実を残し、古い方を先に返しました。詳細は[完了記録](PLAN.md#done)、次の項目は[作業計画](PLAN.md#sprint)にあります。
 
-The prototype was completed on 2026-12-22. Through the `/v1` API and the minimal CLI, one conversation can switch between real models as A → B → A. It was checked once on Genkai with Qwen3.8 27B and Gemma 4 31B: each model read the whole conversation so far, and the last reply gave the corrected date. This is one observation, not an evaluation. Tests pass for authentication, sessions, turn states, resending, cancellation and deadlines, history assembly and the Ollama adapter. Conversations live only in memory and are lost on restart. The memory worker works up to its contract (S3-1) and search by meaning (S3-2), but is not yet connected to the server. Mem0 is not connected either. Details are in the [done log](PLAN.md#done) and the next items in the [plan](PLAN.md#sprint).
+The prototype was completed on 2026-12-22. Through the `/v1` API and the minimal CLI, one conversation can switch between real models as A → B → A. It was checked once on Genkai with Qwen3.8 27B and Gemma 4 31B: each model read the whole conversation so far, and the last reply gave the corrected date. This is one observation, not an evaluation. Tests pass for authentication, sessions, turn states, resending, cancellation and deadlines, history assembly and the Ollama adapter. Conversations live only in memory and are lost on restart. The memory worker works up to its contract (S3-1), search by meaning (S3-2) and Mem0 OSS (S3-3), but is not yet connected to the server. In the first observation, Mem0 kept both facts after a correction and returned the old one first. Details are in the [done log](PLAN.md#done) and the next items in the [plan](PLAN.md#sprint).
 
 ## 進め方 / How we work
 
@@ -41,7 +41,7 @@ Work runs in one-week sprints. [PLAN.md](PLAN.md) is the sole action list and ho
 | `cmd/bridge/` | Go実装と隣接test / Go implementation and adjacent tests |
 | `cmd/bridgectl/` | 最小CLI（S4-0）。HTTPだけでserverを使う / The minimal CLI (S4-0), which uses the server over HTTP only |
 | `internal/` | `ollama`：Ollama adapter（S2-3）。`cli`：最小CLIの処理。`memory`：記憶workerのclient（S3-1、server未接続） / `ollama`: the Ollama adapter (S2-3); `cli`: the minimal CLI's logic; `memory`: the memory worker's client (S3-1, not yet wired into the server) |
-| `worker/` | Pythonの記憶workerとtest。embedderによる意味の検索（S3-2）。記憶はprocess内だけで、Mem0は未接続 / The Python memory worker and its tests, with search by meaning through an embedder (S3-2); memories live only in the process, and Mem0 is not connected |
+| `worker/` | Pythonの記憶workerとtest。embedderによる意味の検索（S3-2）とMem0（S3-3）。記憶はprocess内だけ / The Python memory worker and its tests, with search by meaning through an embedder (S3-2) and Mem0 (S3-3); memories live only in the process |
 | `contracts/` | GoとPythonのtestが両方読む契約の例 / Contract examples read by both the Go and Python tests |
 | `tests/` | 合成設定での起動test / Startup test with synthetic configuration |
 | `scripts/` | link・website構造・秘密のpatternの検査 / Checks for links, website structure and common secret patterns |
@@ -73,9 +73,9 @@ Manual `go run ./cmd/bridge` requires `BRIDGE_TOKEN`, `BRIDGE_LAB_ID`, `BRIDGE_U
 
 The minimal CLI is `go run ./cmd/bridgectl`, with only `session new`, `send --session ID --model MODEL TEXT` (`-` reads standard input) and `show --session ID`. It reads the server from `BRIDGE_URL` (default `http://127.0.0.1:8080`) and the token only from `BRIDGE_TOKEN`, never from an argument. stdout carries only results; request IDs and errors go to stderr. `send` waits for the answer; if it ends after acceptance without knowing the outcome, the exit code is 6, and resending with the same `--request-id` and text returns the same turn. `bridgectl help` lists the exit codes.
 
-記憶workerは `python worker/memory_worker.py` で起動します。`BRIDGE_WORKER_TOKEN`（16文字以上）が必要です。`BRIDGE_WORKER_EMBEDDING_MODEL=bge-m3` を指定すると、`BRIDGE_WORKER_OLLAMA_ADDRESS`（既定 `127.0.0.1:11434`）のOllamaで意味による検索をします。指定しなければ語の一致で検索します。待受は `BRIDGE_WORKER_ADDRESS`（既定 `127.0.0.1:8090`）で、どちらもloopbackだけです。
+記憶workerは `python worker/memory_worker.py` で起動します。`BRIDGE_WORKER_TOKEN`（16文字以上）が必要です。`BRIDGE_WORKER_EMBEDDING_MODEL=bge-m3` を指定すると、`BRIDGE_WORKER_OLLAMA_ADDRESS`（既定 `127.0.0.1:11434`）のOllamaで意味による検索をします。指定しなければ語の一致で検索します。さらに `BRIDGE_WORKER_MEM0_MODEL=qwen3:8b` を指定すると、Mem0が記憶する内容を決めます。これには [requirements-mem0.txt](worker/requirements-mem0.txt) のpackageと、`OLLAMA_CONTEXT_LENGTH=16384` 以上で起動したOllamaが必要です。待受は `BRIDGE_WORKER_ADDRESS`（既定 `127.0.0.1:8090`）で、どちらもloopbackだけです。
 
-The memory worker starts with `python worker/memory_worker.py` and requires `BRIDGE_WORKER_TOKEN` (at least 16 characters). With `BRIDGE_WORKER_EMBEDDING_MODEL=bge-m3` it searches by meaning through the Ollama at `BRIDGE_WORKER_OLLAMA_ADDRESS` (default `127.0.0.1:11434`); without it, search matches words. It listens on `BRIDGE_WORKER_ADDRESS` (default `127.0.0.1:8090`). Both addresses must be loopback.
+The memory worker starts with `python worker/memory_worker.py` and requires `BRIDGE_WORKER_TOKEN` (at least 16 characters). With `BRIDGE_WORKER_EMBEDDING_MODEL=bge-m3` it searches by meaning through the Ollama at `BRIDGE_WORKER_OLLAMA_ADDRESS` (default `127.0.0.1:11434`); without it, search matches words. With `BRIDGE_WORKER_MEM0_MODEL=qwen3:8b` as well, Mem0 decides what to remember; this needs the packages in [requirements-mem0.txt](worker/requirements-mem0.txt) and an Ollama started with `OLLAMA_CONTEXT_LENGTH=16384` or more. It listens on `BRIDGE_WORKER_ADDRESS` (default `127.0.0.1:8090`). Both addresses must be loopback.
 
 <a id="security"></a>
 
