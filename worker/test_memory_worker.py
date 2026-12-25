@@ -176,6 +176,7 @@ class StartupTest(unittest.TestCase):
                   for address in ("0.0.0.0:8090", "localhost:8090", "192.168.0.1:8090", "127.0.0.1", "127.0.0.1:99999")]
         cases += [{"BRIDGE_WORKER_TOKEN": TOKEN, "BRIDGE_WORKER_OLLAMA_ADDRESS": address}
                   for address in ("192.168.0.1:11434", "localhost:11434")]
+        cases.append({"BRIDGE_WORKER_TOKEN": TOKEN, "BRIDGE_WORKER_MEM0_MODEL": "m"})
         for env in cases:
             with self.subTest(env):
                 done = self.start(**env)

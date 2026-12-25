@@ -5,12 +5,16 @@ The contract is in PLAN.md ("Contract with the memory worker"), and its
 examples are in contracts/memory-v1.json, which the Go and Python tests both
 read. It uses only the standard library and keeps memories in this process:
 everything is lost when it stops. With an embedding model it searches by
-meaning (S3-2); without one it matches words, for tests. Mem0 follows in S3-3.
+meaning (S3-2); without one it matches words, for tests. With a Mem0 model
+as well, Mem0 decides what to remember (S3-3).
 
     BRIDGE_WORKER_TOKEN    shared secret, at least 16 characters (required)
     BRIDGE_WORKER_ADDRESS  loopback IP and port (default 127.0.0.1:8090)
     BRIDGE_WORKER_EMBEDDING_MODEL  Ollama embedding model, such as bge-m3
                                    (unset: word matching)
+    BRIDGE_WORKER_MEM0_MODEL       Ollama model Mem0 uses to write memories,
+                                   such as qwen3:8b (unset: no Mem0; needs the
+                                   embedding model and requirements-mem0.txt)
     BRIDGE_WORKER_OLLAMA_ADDRESS   loopback IP and port of Ollama
                                    (default 127.0.0.1:11434)
 """
@@ -351,8 +355,23 @@ def main() -> int:
         return 2
     model = os.environ.get("BRIDGE_WORKER_EMBEDDING_MODEL", "")
     store: Store = InMemoryStore()
+    mem0_model = os.environ.get("BRIDGE_WORKER_MEM0_MODEL", "")
+    if mem0_model and not model:
+        print("BRIDGE_WORKER_MEM0_MODEL needs BRIDGE_WORKER_EMBEDDING_MODEL", file=sys.stderr)
+        return 2
     if model:
-        store = SemanticStore(OllamaEmbedder("http://%s:%d" % ollama, model))
+        ollama_url = "http://%s:%d" % ollama
+        embedder = OllamaEmbedder(ollama_url, model)
+        store = SemanticStore(embedder)
+        if mem0_model:
+            from mem0_store import Mem0Store, check_ollama, open_mem0
+            try:
+                check_ollama(ollama_url, mem0_model, model)
+                dimensions = len(embedder.embed(["size"])[0])
+                store = Mem0Store(open_mem0(ollama_url, mem0_model, model, dimensions))
+            except (OSError, ValueError, KeyError, ImportError, StoreUnavailable) as error:
+                print(f"Mem0 cannot start: {error}", file=sys.stderr)
+                return 1
     with MemoryServer(address, token, store) as server:
         print("Memory worker at http://%s:%d" % server.server_address[:2], flush=True)
         try:
