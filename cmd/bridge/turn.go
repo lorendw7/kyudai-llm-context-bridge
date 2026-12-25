@@ -18,6 +18,7 @@ type Turn struct {
 	State         TurnState
 	CreatedAt     time.Time
 	Deadline      time.Time
+	FailureCode   string // why the turn failed, when known (S2-4)
 }
 
 func NewTurn(

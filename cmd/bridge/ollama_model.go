@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 
@@ -15,7 +16,7 @@ const (
 
 // chatFunc is the one call the bridge needs from Ollama. ollama.Client.Chat
 // satisfies it; tests pass a function instead of starting a server.
-type chatFunc func(ctx context.Context, model string, messages []ollama.ChatMessage, maxOutputTokens int) (ollama.Reply, error)
+type chatFunc func(ctx context.Context, model string, messages []ollama.ChatMessage, limits ollama.Limits) (ollama.Reply, error)
 
 // ollamaModelClient implements ModelClient on top of internal/ollama. It only
 // converts types: provider types never leave this file (S2-3).
@@ -34,7 +35,13 @@ func (c ollamaModelClient) Generate(ctx context.Context, request GenerateRequest
 		}
 	}
 
-	reply, err := c.chat(ctx, request.ModelID, messages, request.MaxOutputTokens)
+	reply, err := c.chat(ctx, request.ModelID, messages, ollama.Limits{
+		OutputTokens:  request.MaxOutputTokens,
+		ContextTokens: request.ContextTokens,
+	})
+	if errors.Is(err, ollama.ErrContextExceeded) {
+		return GenerateResult{}, fmt.Errorf("%w: %w", ErrContextTooLong, err)
+	}
 	if err != nil {
 		return GenerateResult{}, err
 	}

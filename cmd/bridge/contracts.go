@@ -37,6 +37,7 @@ type GenerateRequest struct {
 	ModelID         string
 	Messages        []Message
 	MaxOutputTokens int
+	ContextTokens   int // 0 leaves the runtime's own limit; set by budgetClient (S2-4)
 }
 
 type GenerateResult struct {

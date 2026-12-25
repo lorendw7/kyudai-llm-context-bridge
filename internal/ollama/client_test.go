@@ -49,7 +49,7 @@ func TestChatSendsTheAgreedRequest(t *testing.T) {
 		io.WriteString(w, goodBody)
 	})
 
-	reply, err := client.Chat(context.Background(), model, history, 128)
+	reply, err := client.Chat(context.Background(), model, history, Limits{OutputTokens: 128, ContextTokens: 8192})
 	if err != nil {
 		t.Fatalf("Chat() error = %v", err)
 	}
@@ -60,9 +60,12 @@ func TestChatSendsTheAgreedRequest(t *testing.T) {
 	if got["model"] != model || got["stream"] != false || got["think"] != false {
 		t.Fatalf("model/stream/think = %v/%v/%v, want %s/false/false", got["model"], got["stream"], got["think"], model)
 	}
+	if got["truncate"] != false || got["shift"] != false {
+		t.Fatalf("truncate/shift = %v/%v, want both false: nothing may be dropped silently", got["truncate"], got["shift"])
+	}
 	options, _ := got["options"].(map[string]any)
-	if options["num_predict"] != float64(128) {
-		t.Fatalf("options = %v, want num_predict 128", got["options"])
+	if options["num_predict"] != float64(128) || options["num_ctx"] != float64(8192) {
+		t.Fatalf("options = %v, want num_predict 128 and num_ctx 8192", got["options"])
 	}
 	messages, _ := got["messages"].([]any)
 	if len(messages) != len(history) {
@@ -82,7 +85,7 @@ func TestChatOmitsOptionsWithoutOutputLimit(t *testing.T) {
 		raw, _ = io.ReadAll(r.Body)
 		io.WriteString(w, goodBody)
 	})
-	if _, err := client.Chat(context.Background(), model, history, 0); err != nil {
+	if _, err := client.Chat(context.Background(), model, history, Limits{}); err != nil {
 		t.Fatalf("Chat() error = %v", err)
 	}
 	if strings.Contains(string(raw), "options") {
@@ -94,7 +97,7 @@ func TestChatPassesDecodeErrorsThrough(t *testing.T) {
 	client := fakeServer(t, func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, `{"model":"llama3:8b","message":{"role":"assistant","content":"Ok."},"done":true}`)
 	})
-	_, err := client.Chat(context.Background(), model, history, 0)
+	_, err := client.Chat(context.Background(), model, history, Limits{})
 	if !errors.Is(err, ErrModelMismatch) {
 		t.Fatalf("Chat() error = %v, want ErrModelMismatch", err)
 	}
@@ -105,7 +108,7 @@ func TestChatReportsStatusWithoutEchoingTheBody(t *testing.T) {
 		w.WriteHeader(http.StatusNotFound)
 		io.WriteString(w, `{"error":"model \"qwen3:8b\" not found, try pulling it first","prompt":"SECRET-PROMPT"}`)
 	})
-	_, err := client.Chat(context.Background(), model, history, 0)
+	_, err := client.Chat(context.Background(), model, history, Limits{})
 	if !errors.Is(err, ErrUnexpectedStatus) {
 		t.Fatalf("Chat() error = %v, want ErrUnexpectedStatus", err)
 	}
@@ -114,6 +117,32 @@ func TestChatReportsStatusWithoutEchoingTheBody(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "SECRET-PROMPT") {
 		t.Fatalf("error = %q, must not echo the rest of the body", err)
+	}
+}
+
+// The bodies are what Ollama v0.40.25 returned on 2026-12-25 (S2-4).
+func TestChatReportsMessagesThatDoNotFit(t *testing.T) {
+	for _, body := range []string{
+		`{"error":"the prompt is longer than the context length currently available to the model; shorten the prompt, adjust the context length in settings, or use a model with a longer context length"}`,
+		`{"error":"request (931 tokens) exceeds the available context size (512 tokens), try increasing it"}`,
+	} {
+		client := fakeServer(t, func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusBadRequest)
+			io.WriteString(w, body)
+		})
+		_, err := client.Chat(context.Background(), model, history, Limits{ContextTokens: 512})
+		if !errors.Is(err, ErrContextExceeded) {
+			t.Fatalf("%s: Chat() error = %v, want ErrContextExceeded", body, err)
+		}
+	}
+
+	other := fakeServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		io.WriteString(w, `{"error":"invalid options"}`)
+	})
+	_, err := other.Chat(context.Background(), model, history, Limits{})
+	if !errors.Is(err, ErrUnexpectedStatus) || errors.Is(err, ErrContextExceeded) {
+		t.Fatalf("another 400: error = %v, want only ErrUnexpectedStatus", err)
 	}
 }
 
@@ -130,7 +159,7 @@ func TestChatStopsAtTheContextDeadline(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
 	start := time.Now()
-	_, err := client.Chat(ctx, model, history, 0)
+	_, err := client.Chat(ctx, model, history, Limits{})
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("Chat() error = %v, want context.DeadlineExceeded", err)
 	}
@@ -154,7 +183,7 @@ func TestChatStopsWhenCancelled(t *testing.T) {
 	defer close(release)
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() { time.Sleep(20 * time.Millisecond); cancel() }()
-	_, err := client.Chat(ctx, model, history, 0)
+	_, err := client.Chat(ctx, model, history, Limits{})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("Chat() error = %v, want context.Canceled", err)
 	}
@@ -169,7 +198,7 @@ func TestChatRejectsOversizedResponse(t *testing.T) {
 		io.WriteString(w, strings.Repeat("a", maxResponseBytes))
 		io.WriteString(w, `"},"done":true}`)
 	})
-	_, err := client.Chat(context.Background(), model, history, 0)
+	_, err := client.Chat(context.Background(), model, history, Limits{})
 	if !errors.Is(err, ErrResponseTooLarge) {
 		t.Fatalf("Chat() error = %v, want ErrResponseTooLarge", err)
 	}
@@ -178,11 +207,11 @@ func TestChatRejectsOversizedResponse(t *testing.T) {
 func TestChatRefusesBadArgumentsWithoutCalling(t *testing.T) {
 	var calls atomic.Int32
 	client := fakeServer(t, func(w http.ResponseWriter, r *http.Request) { calls.Add(1) })
-	if _, err := client.Chat(context.Background(), model, nil, 0); !errors.Is(err, ErrNoMessages) {
+	if _, err := client.Chat(context.Background(), model, nil, Limits{}); !errors.Is(err, ErrNoMessages) {
 		t.Fatalf("no messages: error = %v, want ErrNoMessages", err)
 	}
-	if _, err := client.Chat(context.Background(), model, history, -1); !errors.Is(err, ErrInvalidOutputSize) {
-		t.Fatalf("negative limit: error = %v, want ErrInvalidOutputSize", err)
+	if _, err := client.Chat(context.Background(), model, history, Limits{OutputTokens: -1}); !errors.Is(err, ErrInvalidLimits) {
+		t.Fatalf("negative limit: error = %v, want ErrInvalidLimits", err)
 	}
 	if calls.Load() != 0 {
 		t.Fatalf("server saw %d calls, want 0", calls.Load())

@@ -176,6 +176,8 @@ type turnResponse struct {
 	ModelID   string           `json:"model_id"`
 	State     string           `json:"state"`
 	Answer    *messageResponse `json:"answer"`
+	// FailureCode is absent unless the server knows why the turn failed (S2-4).
+	FailureCode string `json:"failure_code"`
 }
 
 type conversationResponse struct {
@@ -407,6 +409,11 @@ func (c *client) wait(ctx context.Context, sessionID string, turn turnResponse) 
 			return ExitOK
 		case "failed", "cancelled":
 			fmt.Fprintf(c.cfg.Stderr, "turn %s\n", turn.State)
+			if turn.FailureCode == "context_too_long" {
+				fmt.Fprintln(c.cfg.Stderr, "reason: the conversation is too long for the model; nothing was removed from it")
+			} else if turn.FailureCode != "" {
+				fmt.Fprintf(c.cfg.Stderr, "reason: %s\n", escapeControl(turn.FailureCode))
+			}
 			return ExitTurnFailed
 		case "memory_pending", "recovery_required":
 			fmt.Fprintf(c.cfg.Stderr, "turn %s: the outcome is not settled yet\n", turn.State)

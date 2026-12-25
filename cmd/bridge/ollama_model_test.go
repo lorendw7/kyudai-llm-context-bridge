@@ -16,9 +16,9 @@ func TestOllamaModelClientConvertsHistoryAndReply(t *testing.T) {
 	now := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
 	var gotModel string
 	var gotMessages []ollama.ChatMessage
-	var gotLimit int
-	client := ollamaModelClient{chat: func(ctx context.Context, model string, messages []ollama.ChatMessage, limit int) (ollama.Reply, error) {
-		gotModel, gotMessages, gotLimit = model, messages, limit
+	var gotLimits ollama.Limits
+	client := ollamaModelClient{chat: func(ctx context.Context, model string, messages []ollama.ChatMessage, limits ollama.Limits) (ollama.Reply, error) {
+		gotModel, gotMessages, gotLimits = model, messages, limits
 		return ollama.Reply{Content: "The 15th.", InputTokens: 30, OutputTokens: 4, UsageKnown: true, Truncated: true}, nil
 	}}
 
@@ -30,6 +30,7 @@ func TestOllamaModelClientConvertsHistoryAndReply(t *testing.T) {
 			{ID: "m3", Role: MessageRoleUser, UserID: "user-1", Content: "It is the 15th. Deadline?", CreatedAt: now},
 		},
 		MaxOutputTokens: 64,
+		ContextTokens:   8192,
 	}
 	result, err := client.Generate(context.Background(), request)
 	if err != nil {
@@ -41,8 +42,8 @@ func TestOllamaModelClientConvertsHistoryAndReply(t *testing.T) {
 		{Role: "assistant", Content: "Noted."},
 		{Role: "user", Content: "It is the 15th. Deadline?"},
 	}
-	if gotModel != "qwen3:8b" || gotLimit != 64 || len(gotMessages) != len(want) {
-		t.Fatalf("chat(%q, %v, %d), want qwen3:8b, %v, 64", gotModel, gotMessages, gotLimit, want)
+	if gotModel != "qwen3:8b" || gotLimits != (ollama.Limits{OutputTokens: 64, ContextTokens: 8192}) || len(gotMessages) != len(want) {
+		t.Fatalf("chat(%q, %v, %+v), want qwen3:8b, %v, 64 and 8192", gotModel, gotMessages, gotLimits, want)
 	}
 	for i := range want {
 		if gotMessages[i] != want[i] {
@@ -56,7 +57,7 @@ func TestOllamaModelClientConvertsHistoryAndReply(t *testing.T) {
 }
 
 func TestOllamaModelClientReturnsErrors(t *testing.T) {
-	client := ollamaModelClient{chat: func(context.Context, string, []ollama.ChatMessage, int) (ollama.Reply, error) {
+	client := ollamaModelClient{chat: func(context.Context, string, []ollama.ChatMessage, ollama.Limits) (ollama.Reply, error) {
 		return ollama.Reply{}, ollama.ErrModelMismatch
 	}}
 	_, err := client.Generate(context.Background(), GenerateRequest{ModelID: "qwen3:8b", Messages: []Message{{Role: MessageRoleUser, Content: "Hi"}}})
@@ -67,7 +68,7 @@ func TestOllamaModelClientReturnsErrors(t *testing.T) {
 
 func TestOllamaModelClientRefusesUnknownRole(t *testing.T) {
 	called := false
-	client := ollamaModelClient{chat: func(context.Context, string, []ollama.ChatMessage, int) (ollama.Reply, error) {
+	client := ollamaModelClient{chat: func(context.Context, string, []ollama.ChatMessage, ollama.Limits) (ollama.Reply, error) {
 		called = true
 		return ollama.Reply{}, nil
 	}}

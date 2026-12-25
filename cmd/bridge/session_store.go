@@ -303,6 +303,15 @@ func (s *MemorySessionStore) FailTurn(
 	sessionID string,
 	requestID string,
 ) (Turn, error) {
+	return s.FailTurnBecause(sessionID, requestID, "")
+}
+
+// FailTurnBecause is FailTurn with a short code the caller can read (S2-4).
+func (s *MemorySessionStore) FailTurnBecause(
+	sessionID string,
+	requestID string,
+	code string,
+) (Turn, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -317,6 +326,7 @@ func (s *MemorySessionStore) FailTurn(
 		return Turn{}, err
 	}
 
+	failed.FailureCode = code
 	s.turns[key] = failed
 
 	return failed, nil

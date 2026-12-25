@@ -99,12 +99,17 @@ func main() {
 		log.Fatal("Invalid Ollama configuration: ", err)
 	}
 
+	contextTokens, err := contextTokensFromEnvironment()
+	if err != nil {
+		log.Fatal("Invalid context configuration: ", err)
+	}
+
 	store, err := NewMemorySessionStoreWithLimit(maxWaitingTurns)
 	if err != nil {
 		log.Fatal("Invalid store configuration: ", err)
 	}
 
-	executor, err := NewExecutor(store, models, generationWorkers, generationTimeout)
+	executor, err := NewExecutor(store, withBudget(models, contextTokens), generationWorkers, generationTimeout)
 	if err != nil {
 		log.Fatal("Invalid executor configuration: ", err)
 	}

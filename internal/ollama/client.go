@@ -21,11 +21,12 @@ import (
 const maxResponseBytes = 4 << 20
 
 var (
-	ErrUnexpectedStatus  = errors.New("ollama: unexpected HTTP status")
-	ErrResponseTooLarge  = errors.New("ollama: response too large")
-	ErrInvalidBaseURL    = errors.New("ollama: base URL must be http on a loopback IP address")
-	ErrNoMessages        = errors.New("ollama: at least one message is required")
-	ErrInvalidOutputSize = errors.New("ollama: max output tokens must not be negative")
+	ErrUnexpectedStatus = errors.New("ollama: unexpected HTTP status")
+	ErrResponseTooLarge = errors.New("ollama: response too large")
+	ErrInvalidBaseURL   = errors.New("ollama: base URL must be http on a loopback IP address")
+	ErrNoMessages       = errors.New("ollama: at least one message is required")
+	ErrInvalidLimits    = errors.New("ollama: token limits must not be negative")
+	ErrContextExceeded  = errors.New("ollama: the messages exceed the context size")
 )
 
 // ChatMessage is one entry of the history sent to /api/chat.
@@ -34,8 +35,15 @@ type ChatMessage struct {
 	Content string `json:"content"`
 }
 
+// Limits bounds one call. A zero leaves Ollama's own setting in place.
+type Limits struct {
+	OutputTokens  int // num_predict
+	ContextTokens int // num_ctx, for the messages and the answer together
+}
+
 type chatOptions struct {
 	NumPredict int `json:"num_predict,omitempty"`
+	NumCtx     int `json:"num_ctx,omitempty"`
 }
 
 type chatRequest struct {
@@ -43,6 +51,8 @@ type chatRequest struct {
 	Messages []ChatMessage `json:"messages"`
 	Stream   bool          `json:"stream"`
 	Think    bool          `json:"think"`
+	Truncate bool          `json:"truncate"`
+	Shift    bool          `json:"shift"`
 	Options  *chatOptions  `json:"options,omitempty"`
 }
 
@@ -76,18 +86,18 @@ func NewClient(baseURL string, httpClient *http.Client) (*Client, error) {
 }
 
 // Chat sends the history to model and waits for one complete answer.
-// maxOutputTokens 0 leaves Ollama's own limit in place.
+// Messages that exceed the context give ErrContextExceeded; none are dropped.
 func (c *Client) Chat(
 	ctx context.Context,
 	model string,
 	messages []ChatMessage,
-	maxOutputTokens int,
+	limits Limits,
 ) (Reply, error) {
 	if len(messages) == 0 {
 		return Reply{}, ErrNoMessages
 	}
-	if maxOutputTokens < 0 {
-		return Reply{}, ErrInvalidOutputSize
+	if limits.OutputTokens < 0 || limits.ContextTokens < 0 {
+		return Reply{}, ErrInvalidLimits
 	}
 
 	request := chatRequest{
@@ -95,9 +105,13 @@ func (c *Client) Chat(
 		Messages: messages,
 		Stream:   false,
 		Think:    false, // S2-3, 2026-12-18: no reasoning text in answers or history
+		// S2-4, 2026-12-25: by default Ollama silently drops the oldest
+		// messages (truncate), or the oldest tokens while answering (shift).
+		Truncate: false,
+		Shift:    false,
 	}
-	if maxOutputTokens > 0 {
-		request.Options = &chatOptions{NumPredict: maxOutputTokens}
+	if limits != (Limits{}) {
+		request.Options = &chatOptions{NumPredict: limits.OutputTokens, NumCtx: limits.ContextTokens}
 	}
 	payload, err := json.Marshal(request)
 	if err != nil {
@@ -135,10 +149,23 @@ func (c *Client) Chat(
 	if response.StatusCode != http.StatusOK {
 		// Only the status and Ollama's short error text are kept; the body
 		// is never echoed whole, so a prompt cannot leak through an error.
-		return Reply{}, fmt.Errorf("%w: %d %s", ErrUnexpectedStatus, response.StatusCode, errorText(body))
+		text := errorText(body)
+		if response.StatusCode == http.StatusBadRequest && isContextError(text) {
+			return Reply{}, fmt.Errorf("%w %s", ErrContextExceeded, text)
+		}
+		return Reply{}, fmt.Errorf("%w: %d %s", ErrUnexpectedStatus, response.StatusCode, text)
 	}
 
 	return decodeChatResponse(body, model)
+}
+
+// isContextError recognizes Ollama's refusal of messages that do not fit. Both
+// wordings were seen with v0.40.25 on 2026-12-25: the first when truncate and
+// shift are both false, as here, and the second when only truncate is. If a
+// later version changes them, the turn still fails, only without its reason.
+func isContextError(text string) bool {
+	return strings.Contains(text, "longer than the context length") ||
+		strings.Contains(text, "exceeds the available context size")
 }
 
 // errorText returns Ollama's {"error": "..."} message, cut to 200 bytes, or

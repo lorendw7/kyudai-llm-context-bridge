@@ -53,7 +53,11 @@ func (e *Executor) run(key turnKey) {
 
 	result, err := e.client.Generate(ctx, request)
 	if err != nil {
-		e.store.FailTurn(key.SessionID, key.RequestID)
+		code := ""
+		if errors.Is(err, ErrContextTooLong) {
+			code = "context_too_long"
+		}
+		e.store.FailTurnBecause(key.SessionID, key.RequestID, code)
 		return
 	}
 

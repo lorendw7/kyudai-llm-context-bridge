@@ -87,6 +87,8 @@ type TurnResponse struct {
 	State     TurnState        `json:"state"`
 	CreatedAt time.Time        `json:"created_at"`
 	Answer    *MessageResponse `json:"answer,omitempty"`
+	// FailureCode says why a turn failed, when known (S2-4).
+	FailureCode string `json:"failure_code,omitempty"`
 }
 
 // ConversationResponse answers the reload route.
@@ -115,6 +117,8 @@ func newTurnResponse(turn Turn, answer *Message) TurnResponse {
 		ModelID:   turn.ModelID,
 		State:     turn.State,
 		CreatedAt: turn.CreatedAt,
+
+		FailureCode: turn.FailureCode,
 	}
 	if answer != nil {
 		message := newMessageResponse(*answer, turn.State)
