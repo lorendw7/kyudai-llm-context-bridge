@@ -57,7 +57,7 @@ button { font: inherit; }
 .main-nav .repository-link { margin-left: auto; }
 .hero { border-bottom: 1px solid var(--line); }
 .hero-content { display: grid; grid-template-columns: 1.4fr 1fr; gap: 56px; padding-block: 36px; }
-.hero-copy { align-self: center; }
+.hero-copy { align-self: start; padding-top: 48px; }
 .project-status { border-left: 1px solid var(--line); padding-left: 28px; }
 .status-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding-bottom: 12px; }
 .status-heading h2 { font-size: 18px; }
@@ -161,6 +161,7 @@ noscript p { margin-top: 18px; font-size: 14px; }
   .main-nav a { padding-block: 10px; font-size: 13px; }
   .main-nav .repository-link { margin-left: 0; }
   .hero-content { grid-template-columns: 1fr; gap: 26px; padding-block: 28px; }
+  .hero-copy { padding-top: 0; }
   h1 { font-size: 32px; }
   html[lang=ja] h1 { font-size: clamp(24px, 5.5vw, 32px); }
   .lead { font-size: 15px; }

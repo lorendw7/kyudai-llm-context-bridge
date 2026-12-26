@@ -24,9 +24,13 @@ Selected Route A uses Go + Ollama + Mem0 OSS. Go manages conversations, authoriz
 
 ## 現在の状態 / Status
 
-2026-12-22に原型が完成しました。`/v1` のAPIと最小CLIで、一つの会話を実modelの間でA → B → Aと切り替えられます。玄界でQwen3.8 27BとGemma 4 31Bを使って一回確かめ、各modelはそれまでの会話をすべて読み、最後の回答は訂正後の日付でした。一回の観測で、評価ではありません。認証、session、turnの状態・再送・取消・期限、履歴の組み立て、Ollama adapterのtestが通っています。会話はmemoryだけにあり、再起動で消えます。記憶workerは契約（S3-1）、意味による検索（S3-2）、Mem0 OSS（S3-3）まで動きますが、serverにはまだ接続していません。最初の観測では、訂正の後もMem0は両方の事実を残し、古い方を先に返しました。詳細は[完了記録](PLAN.md#done)、次の項目は[作業計画](PLAN.md#sprint)にあります。
+2026-12-22に原型が完成しました。`/v1` のAPIと最小CLIで、一つの会話を実modelの間でA → B → Aと切り替えられます。玄界でQwen3.8 27BとGemma 4 31Bを使って一回確かめ、各modelはそれまでの会話をすべて読み、最後の回答は訂正後の日付でした。一回の観測で、評価ではありません。認証、session、turnの状態・再送・取消・期限、履歴の組み立て、Ollama adapterのtestが通っています。会話はmemoryだけにあり、再起動で消えます。
 
-The prototype was completed on 2026-12-22. Through the `/v1` API and the minimal CLI, one conversation can switch between real models as A → B → A. It was checked once on Genkai with Qwen3.8 27B and Gemma 4 31B: each model read the whole conversation so far, and the last reply gave the corrected date. This is one observation, not an evaluation. Tests pass for authentication, sessions, turn states, resending, cancellation and deadlines, history assembly and the Ollama adapter. Conversations live only in memory and are lost on restart. The memory worker works up to its contract (S3-1), search by meaning (S3-2) and Mem0 OSS (S3-3), but is not yet connected to the server. In the first observation, Mem0 kept both facts after a correction and returned the old one first. Details are in the [done log](PLAN.md#done) and the next items in the [plan](PLAN.md#sprint).
+The prototype was completed on 2026-12-22. Through the `/v1` API and the minimal CLI, one conversation can switch between real models as A → B → A. It was checked once on Genkai with Qwen3.8 27B and Gemma 4 31B: each model read the whole conversation so far, and the last reply gave the corrected date. This is one observation, not an evaluation. Tests pass for authentication, sessions, turn states, resending, cancellation and deadlines, history assembly and the Ollama adapter. Conversations live only in memory and are lost on restart.
+
+その後、modelに入り切らない会話は黙って切らず、理由を付けてturnを失敗にするようにしました（S2-4）。PCの `qwen3:8b`（context 512）での一回の観測で、Ollamaが既定の動作で931 tokenの会話の古い部分をerrorなしに落とし、訂正後の締切を聞かれたmodelが「Unknown.」と答えたためです。この動作は玄界のmodelではまだ確認していません。token数は玄界で測りました（S2-2）。`Hello.` の一通はQwen3.8で14 token、Gemma 4で15 tokenとなり、大半はchat templateの標識です。記憶workerは契約（S3-1）、意味による検索（S3-2）、Mem0 OSS（S3-3）まで動きますが、serverにはまだ接続していません。最初の観測では、訂正の後もMem0は両方の事実を残し、古い方を先に返しました。いまは文脈の渡し方の3方式（完全履歴、直近N turn、逐次要約）に着手しています（S3-4a）。直近N turnだけを残す処理はtestに通りましたが、serverではまだ使っておらず、逐次要約と3方式の切替えが残っています。詳細は[完了記録](PLAN.md#done)、次の項目は[作業計画](PLAN.md#sprint)にあります。
+
+Since then, a conversation that does not fit the model is no longer cut silently: the turn fails with a stated reason (S2-4). This follows one observation with `qwen3:8b` on a PC at a context of 512, where Ollama by default dropped the older part of a 931-token conversation without an error and the model answered "Unknown." about the corrected deadline. The new behavior has not been checked with the Genkai models yet. Token counts were measured on Genkai (S2-2): one `Hello.` message is 14 tokens with Qwen3.8 and 15 with Gemma 4, most of them the chat template's markers. The memory worker works up to its contract (S3-1), search by meaning (S3-2) and Mem0 OSS (S3-3), but is not yet connected to the server. In the first observation, Mem0 kept both facts after a correction and returned the old one first. Work has now started on three ways to pass on the context (S3-4a): the full history, the last N turns and a rolling summary. Keeping only the last N turns passes its tests but is not used by the server yet; the rolling summary and the choice among the three remain. Details are in the [done log](PLAN.md#done) and the next items in the [plan](PLAN.md#sprint).
 
 ## 進め方 / How we work
 
@@ -40,11 +44,12 @@ Work runs in one-week sprints. [PLAN.md](PLAN.md) is the sole action list and ho
 | --- | --- |
 | `cmd/bridge/` | Go実装と隣接test / Go implementation and adjacent tests |
 | `cmd/bridgectl/` | 最小CLI（S4-0）。HTTPだけでserverを使う / The minimal CLI (S4-0), which uses the server over HTTP only |
-| `internal/` | `ollama`：Ollama adapter（S2-3）。`cli`：最小CLIの処理。`memory`：記憶workerのclient（S3-1、server未接続） / `ollama`: the Ollama adapter (S2-3); `cli`: the minimal CLI's logic; `memory`: the memory worker's client (S3-1, not yet wired into the server) |
+| `cmd/bridgerun/` | 実行のmanifestを書き、照合する（S5-1の草案、項目は未決定） / Writes and checks the manifest of a run (S5-1 draft; its fields are not decided) |
+| `internal/` | `manifest`：`bridgerun` の処理。`ollama`：Ollama adapter（S2-3）。`cli`：最小CLIの処理。`memory`：記憶workerのclient（S3-1、server未接続） / `manifest`: the logic of `bridgerun`; `ollama`: the Ollama adapter (S2-3); `cli`: the minimal CLI's logic; `memory`: the memory worker's client (S3-1, not yet wired into the server) |
 | `worker/` | Pythonの記憶workerとtest。embedderによる意味の検索（S3-2）とMem0（S3-3）。記憶はprocess内だけ / The Python memory worker and its tests, with search by meaning through an embedder (S3-2) and Mem0 (S3-3); memories live only in the process |
 | `contracts/` | GoとPythonのtestが両方読む契約の例 / Contract examples read by both the Go and Python tests |
-| `tests/` | 合成設定での起動test / Startup test with synthetic configuration |
-| `scripts/` | link・website構造・秘密のpatternの検査 / Checks for links, website structure and common secret patterns |
+| `tests/` | 合成設定での起動testと、偽のOllamaによる玄界scriptのtest / Startup test with synthetic configuration, and tests of the Genkai scripts against a fake Ollama |
+| `scripts/` | link・website構造・秘密のpatternの検査。`genkai/`：玄界で実行する取得・試走・測定のscript / Checks for links, website structure and common secret patterns. `genkai/`: download, smoke and measurement scripts to run on Genkai |
 | `website/` | 日英の公開説明site。固定の合成例だけ / Public JA/EN site with fixed synthetic examples only |
 | `web/` | 未作成。検証後のReact研究UI / Not yet created: the React research UI after verification |
 | `presentations/` | ignoredのlocal発表資料。stage・upload対象外 / Ignored local presentation material, never staged or uploaded |
@@ -61,6 +66,8 @@ go vet ./...
 go test -race ./... -count=1
 python tests/test_bridge_startup.py
 python -m unittest discover -s worker
+python tests/test_s3_4a_policies.py
+python tests/test_large_smoke.py
 python scripts/check_repository.py
 node --check website/assets/demo.js
 ```

@@ -51,17 +51,21 @@
               <a href="https://github.com/lorendw7/kyudai-llm-context-bridge/blob/main/PLAN.md">計画を見る <span aria-hidden="true">↗</span></a>
             </div>
             <div class="status-item">
+              <h3>トークンの上限：会話を黙って削らない <time datetime="2026-12-25">2026-12-25</time></h3>
+              <p>会話がモデルに入り切らない時は、理由を示してそのターンを失敗にします。きっかけは、PC上で上限を512トークンにした一回の試行でした。Ollamaは既定の動作で、931トークンの会話の古い部分をエラーも出さずに削り、モデルは訂正後の締切を聞かれて「Unknown.」と答えました。この対応は、玄界のモデルではまだ確かめていません。</p>
+              <p>玄界で測ると、「Hello.」だけでもQwen3.8 27Bで14トークン、Gemma 4 31Bで15トークンになりました。大半は、チャット形式が付け加える目印です。<a href="https://github.com/lorendw7/kyudai-llm-context-bridge/blob/main/PLAN.md#done">記録を読む <span aria-hidden="true">↗</span></a></p>
+            </div>
+            <div class="status-item">
               <h3>記憶ワーカー：意味による検索とMem0 <time datetime="2026-12-25">2026-12-25</time></h3>
-              <p>Pythonのワーカーが、英語と日本語をまたいで意味の近い記憶を探し、それぞれを元のメッセージに結び付けます。何を記憶するかをMem0に任せることもできます。会話サーバーにはまだ接続していません。</p>
-              <p>最初の観測：締切を12日から15日に訂正した後、Mem0は両方の事実を残し、古い方を先に返しました。PC上で意味検索だけを使った小さな試行で、評価ではありません。<a href="https://github.com/lorendw7/kyudai-llm-context-bridge/blob/main/PLAN.md#done">記録を読む <span aria-hidden="true">↗</span></a></p>
+              <p>Pythonのワーカーが、英語と日本語をまたいで意味の近い記憶を探します。何を記憶するかをMem0に任せることもできます。会話サーバーにはまだ接続していません。PC上で意味検索だけを使った一回の小さな試行では、締切を12日から15日に訂正した後もMem0は両方の事実を残し、古い方を先に返しました。評価ではありません。</p>
             </div>
             <div class="status-item">
               <h3>原型が完成：実モデルで A → B → A <time datetime="2026-12-22">2026-12-22</time></h3>
               <p>九州大学のスーパーコンピュータ「玄界」で、一つの会話をQwen3.8 27BからGemma 4 31Bへ、そして再びQwenへ切り替えました。各モデルはそれまでの会話をすべて受け取り、最後の回答は訂正後の日付でした。これも一回の観測です。</p>
             </div>
             <div class="status-item">
-              <h3>次の段階：トークン数の測定と比較</h3>
-              <p>各モデルが読むトークン数を予測して測り、その後に全履歴・要約・Mem0を比べます。玄界で使う、より大きいモデルと公開データセットLongMemEvalを選びました。品質とトークン削減量は未測定です。</p>
+              <h3>次の段階：文脈の渡し方を比べる</h3>
+              <p>まず、全履歴・直近の数ターン・逐次要約の3通りを用意します。直近のターンだけを残す処理はテストに通りましたが、サーバーではまだ使っていません。逐次要約と3通りの切り替えはこれからです。その後にMem0を加えます。玄界で使う、より大きいモデルと公開データセットLongMemEvalを選びました。品質とトークン削減量は未測定です。</p>
             </div>
           </aside>
         </div>
@@ -167,6 +171,8 @@
               <dd>同じ要求の再送には既存ターンを返します。同じIDで内容が変わると競合になります。処理中の別IDは受け付けず、完了後に送信し直せます。</dd>
               <dt>期限切れ・取消</dt>
               <dd>期限切れは失敗として記録します。取消確定後に届いた回答は保存せず、すでに保存した回答は保持します。</dd>
+              <dt>長すぎる会話</dt>
+              <dd>会話と回答がモデルの上限に収まらなければ、理由を示して失敗にします。古いメッセージを黙って削ることはありません。</dd>
             </dl>
           </div>
         </div>
@@ -183,7 +189,7 @@
           <article>
             <span class="number">01</span>
             <h3>Goブリッジ</h3>
-            <p>Goはセッションのアクセス権とターンの状態を管理します。再起動後も原会話と回答を保持するため、SQLiteを提案しています。</p>
+            <p>Goはセッションのアクセス権とターンの状態を管理します。いまは会話をメモリだけに置くため、再起動すると消えます。後のサービス段階では、PostgreSQLに保存します。</p>
           </article>
           <article>
             <span class="number">02</span>
@@ -281,7 +287,7 @@
         </div>
         <div class="footer-bottom">
           <span>© 2026 Context Bridge contributors · <a href="https://github.com/lorendw7/kyudai-llm-context-bridge/blob/main/LICENSE">MIT License</a></span>
-          <span>サイト更新 <time datetime="2026-12-25">2026年12月25日</time></span>
+          <span>サイト更新 <time datetime="2026-12-26">2026年12月26日</time></span>
           <a href="#main">ページ上部へ ↑</a>
         </div>
       </div>

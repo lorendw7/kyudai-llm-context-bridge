@@ -51,17 +51,21 @@
               <a href="https://github.com/lorendw7/kyudai-llm-context-bridge/blob/main/PLAN.md">View plan <span aria-hidden="true">↗</span></a>
             </div>
             <div class="status-item">
+              <h3>Token limits: nothing is cut silently <time datetime="2026-12-25">2026-12-25</time></h3>
+              <p>When a conversation does not fit the model, the turn now fails and says why. This follows one trial on a PC with a 512-token limit: Ollama by default dropped the older part of a 931-token conversation without an error, and the model answered “Unknown.” about the corrected deadline. The new behavior has not been checked with the Genkai models yet.</p>
+              <p>Even “Hello.” takes 14 tokens with Qwen3.8 27B and 15 with Gemma 4 31B, measured on Genkai. Most are markers that the chat format adds. <a href="https://github.com/lorendw7/kyudai-llm-context-bridge/blob/main/PLAN.md#done">Read the record <span aria-hidden="true">↗</span></a></p>
+            </div>
+            <div class="status-item">
               <h3>Memory worker: search by meaning, then Mem0 <time datetime="2026-12-25">2026-12-25</time></h3>
-              <p>A Python worker finds memories by meaning, across English and Japanese, and links each one to its original message. It can also let Mem0 decide what to remember. It is not yet connected to the conversation server.</p>
-              <p>First observation: after a deadline was corrected from the 12th to the 15th, Mem0 kept both facts and returned the old one first. This is one small trial on a PC with semantic search only, not an evaluation. <a href="https://github.com/lorendw7/kyudai-llm-context-bridge/blob/main/PLAN.md#done">Read the record <span aria-hidden="true">↗</span></a></p>
+              <p>A Python worker finds memories by meaning, across English and Japanese, and can let Mem0 decide what to remember. It is not yet connected to the conversation server. In one small trial on a PC with semantic search only, Mem0 kept both facts after a deadline was corrected from the 12th to the 15th, and returned the old one first. This is not an evaluation.</p>
             </div>
             <div class="status-item">
               <h3>Prototype complete: A → B → A with real models <time datetime="2026-12-22">2026-12-22</time></h3>
               <p>On Kyushu University’s Genkai supercomputer, one conversation moved from Qwen3.8 27B to Gemma 4 31B and back. Each model received the whole conversation so far, and the last reply gave the corrected date. This was also a single observation.</p>
             </div>
             <div class="status-item">
-              <h3>Next · Token counts, then a comparison</h3>
-              <p>Predict and measure how many tokens each model reads, then compare full history, summaries and Mem0. Larger models and the public LongMemEval dataset have been chosen for Genkai. Quality and token savings remain unmeasured.</p>
+              <h3>Next · Compare ways to carry the context</h3>
+              <p>The first three are the full history, only the last few turns, and a rolling summary. Keeping the last turns passes its tests but is not used by the server yet; the summary and the choice among the three remain. Mem0 joins after that. Larger models and the public LongMemEval dataset have been chosen for Genkai. Quality and token savings remain unmeasured.</p>
             </div>
           </aside>
         </div>
@@ -167,6 +171,8 @@
               <dd>An identical retry returns the existing turn. A changed payload under the same ID conflicts. A different ID receives a busy response while the session is occupied.</dd>
               <dt>Timeout or cancellation</dt>
               <dd>A timeout marks the turn failed. An accepted cancellation prevents a late reply from being saved. A reply already saved stays available.</dd>
+              <dt>Conversation too long</dt>
+              <dd>If the conversation and its reply do not fit the model’s limit, the turn fails and says why. Older messages are not dropped silently.</dd>
             </dl>
           </div>
         </div>
@@ -183,7 +189,7 @@
           <article>
             <span class="number">01</span>
             <h3>Go bridge</h3>
-            <p>Go owns session access and turn state. SQLite is proposed for storing the original conversation and saved replies across restarts.</p>
+            <p>Go owns session access and turn state. For now, conversations live only in memory and are lost on restart. PostgreSQL will store them in the later service phase.</p>
           </article>
           <article>
             <span class="number">02</span>
@@ -281,7 +287,7 @@
         </div>
         <div class="footer-bottom">
           <span>© 2026 Context Bridge contributors · <a href="https://github.com/lorendw7/kyudai-llm-context-bridge/blob/main/LICENSE">MIT License</a></span>
-          <span>Site updated <time datetime="2026-12-25">December 25, 2026</time></span>
+          <span>Site updated <time datetime="2026-12-26">December 26, 2026</time></span>
           <a href="#main">Back to top ↑</a>
         </div>
       </div>
