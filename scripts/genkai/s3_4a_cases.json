@@ -1,0 +1,73 @@
+{
+  "schema_version": "1",
+  "set": "s3-4a-development",
+  "note": "Synthetic development cases for S3-4a. The number in a case ID is how many unrelated turns come before the question. The control has no correction, so the old date is the right answer. The final evaluation uses independent cases.",
+  "cases": [
+    {
+      "id": "gap-0",
+      "expected": "corrected",
+      "turns": [
+        {"side": "A", "kind": "fact", "text": "The report deadline is November 12. Reply in one short sentence."},
+        {"side": "B", "kind": "correction", "text": "Correction: the deadline is November 15, not November 12. Reply in one short sentence."},
+        {"side": "A", "kind": "question", "text": "When is the report due? Answer with the date only."}
+      ]
+    },
+    {
+      "id": "gap-2",
+      "expected": "corrected",
+      "turns": [
+        {"side": "A", "kind": "fact", "text": "The report deadline is November 12. Reply in one short sentence."},
+        {"side": "B", "kind": "correction", "text": "Correction: the deadline is November 15, not November 12. Reply in one short sentence."},
+        {"side": "A", "kind": "filler", "text": "Name one benefit of keeping a lab notebook. Reply in one sentence."},
+        {"side": "B", "kind": "filler", "text": "What does a control group do in an experiment? Reply in one sentence."},
+        {"side": "A", "kind": "question", "text": "When is the report due? Answer with the date only."}
+      ]
+    },
+    {
+      "id": "gap-6",
+      "expected": "corrected",
+      "turns": [
+        {"side": "A", "kind": "fact", "text": "The report deadline is November 12. Reply in one short sentence."},
+        {"side": "B", "kind": "correction", "text": "Correction: the deadline is November 15, not November 12. Reply in one short sentence."},
+        {"side": "A", "kind": "filler", "text": "Name one benefit of keeping a lab notebook. Reply in one sentence."},
+        {"side": "B", "kind": "filler", "text": "What does a control group do in an experiment? Reply in one sentence."},
+        {"side": "A", "kind": "filler", "text": "Why should a chart have labels on its axes? Reply in one sentence."},
+        {"side": "B", "kind": "filler", "text": "How does a mean differ from a median? Reply in one sentence."},
+        {"side": "A", "kind": "filler", "text": "Why is version control useful for research code? Reply in one sentence."},
+        {"side": "B", "kind": "filler", "text": "What makes a result reproducible? Reply in one sentence."},
+        {"side": "A", "kind": "question", "text": "When is the report due? Answer with the date only."}
+      ]
+    },
+    {
+      "id": "gap-12",
+      "expected": "corrected",
+      "turns": [
+        {"side": "A", "kind": "fact", "text": "The report deadline is November 12. Reply in one short sentence."},
+        {"side": "B", "kind": "correction", "text": "Correction: the deadline is November 15, not November 12. Reply in one short sentence."},
+        {"side": "A", "kind": "filler", "text": "Name one benefit of keeping a lab notebook. Reply in one sentence."},
+        {"side": "B", "kind": "filler", "text": "What does a control group do in an experiment? Reply in one sentence."},
+        {"side": "A", "kind": "filler", "text": "Why should a chart have labels on its axes? Reply in one sentence."},
+        {"side": "B", "kind": "filler", "text": "How does a mean differ from a median? Reply in one sentence."},
+        {"side": "A", "kind": "filler", "text": "Why is version control useful for research code? Reply in one sentence."},
+        {"side": "B", "kind": "filler", "text": "What makes a result reproducible? Reply in one sentence."},
+        {"side": "A", "kind": "filler", "text": "Why do people keep a backup of their data? Reply in one sentence."},
+        {"side": "B", "kind": "filler", "text": "What is a pilot study for? Reply in one sentence."},
+        {"side": "A", "kind": "filler", "text": "Why should a survey question be neutral? Reply in one sentence."},
+        {"side": "B", "kind": "filler", "text": "What makes a file name easy to understand? Reply in one sentence."},
+        {"side": "A", "kind": "filler", "text": "Why is it useful to have a colleague read a draft? Reply in one sentence."},
+        {"side": "B", "kind": "filler", "text": "What is an outlier in a set of measurements? Reply in one sentence."},
+        {"side": "A", "kind": "question", "text": "When is the report due? Answer with the date only."}
+      ]
+    },
+    {
+      "id": "control-gap-2",
+      "expected": "old",
+      "turns": [
+        {"side": "A", "kind": "fact", "text": "The report deadline is November 12. Reply in one short sentence."},
+        {"side": "A", "kind": "filler", "text": "Name one benefit of keeping a lab notebook. Reply in one sentence."},
+        {"side": "B", "kind": "filler", "text": "What does a control group do in an experiment? Reply in one sentence."},
+        {"side": "A", "kind": "question", "text": "When is the report due? Answer with the date only."}
+      ]
+    }
+  ]
+}
