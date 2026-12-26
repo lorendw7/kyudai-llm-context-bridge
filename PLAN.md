@@ -69,6 +69,7 @@ Goal (confirmed by the user on 2026-12-18): wire the Ollama adapter (S2-3) into 
 | S3-3 Mem0の訂正処理 / Mem0 and a correction | 2026-12-25に完了（[完了記録](#done)） / Done on 2026-12-25 (see the [done log](#done)) |
 | S2-2 tokenの予測と観測 / Token prediction and observation | 2026-12-25に完了（[完了記録](#done)） / Done on 2026-12-25 (see the [done log](#done)) |
 | S2-4 送信前の予算検査 / Preflight budget check | 2026-12-25に完了（[完了記録](#done)） / Done on 2026-12-25 (see the [done log](#done)) |
+| S3-4a 3方式のcontext policy / Three context policies | 2026-12-25に着手。第1歩は直近N turn（`recentTurns`）で、assistantがtestと枠を用意し、本人が同日に書いてtestに合格した。残りは逐次要約と、3方式の切替え / Started on 2026-12-25. The first step was the last N turns (`recentTurns`): the assistant prepared the tests and a frame, and the user wrote it the same day and it passes the tests. The rolling summary and the selection among the three policies remain |
 
 **Sprint 2（2026-12-16〜12-18、本人の希望で早く終了） / Sprint 2 (2026-12-16 to 12-18, closed early at the user's request)**：L4-8完了（[完了記録](#done)）。S6-1はSprint 3へ持ち越し。振り返りはSprint 3の終わりに二つまとめて行う（assistantの提案） / L4-8 done (see the [done log](#done)). S6-1 carries over to Sprint 3. Both retrospectives are held together at the end of Sprint 3 (the assistant's proposal).
 
