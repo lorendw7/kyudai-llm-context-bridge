@@ -7,9 +7,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
+	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/lorendw7/kyudai-llm-context-bridge/internal/cli"
 	"github.com/lorendw7/kyudai-llm-context-bridge/internal/ollama"
@@ -165,5 +171,65 @@ func TestTooLongConversationIsAFailedTurnWithItsReason(t *testing.T) {
 	shown := runCLI(t, server.URL, "", "show", "--session", id).stdout
 	if !strings.Contains(shown, "[complete]\n"+correction+"\n") || !strings.Contains(shown, "Noted: November 15.") {
 		t.Errorf("show = %.300q; want the earlier conversation untouched", shown)
+	}
+}
+
+// Texts like these were refused although they fit 8192 tokens: a table padded
+// with spaces (4620 tokens) and Russian (6229), counted with the qwen3:8b
+// vocabulary without running a model (2026-12-26). The texts below are similar,
+// and long enough that the earlier estimate refused them.
+func TestEstimateDoesNotRefuseSpacesOrCyrillicThatFit(t *testing.T) {
+	for name, text := range map[string]string{
+		"table":    strings.Repeat("name"+strings.Repeat(" ", 28)+"value"+strings.Repeat(" ", 27)+"\n", 1100),
+		"Cyrillic": strings.Repeat("Срок сдачи отчёта перенесён на пятницу. ", 550),
+	} {
+		if got := estimateTokens(userMessages(text)); got > refuseAtTimesLimit*defaultContextTokens {
+			t.Errorf("%s: estimate %d is refused before Ollama counts", name, got)
+		}
+	}
+}
+
+// Not a test of its own: the test below starts this binary again to run main.
+func TestRunMain(t *testing.T) {
+	if os.Getenv("SYNTHETIC_RUN_MAIN") == "1" {
+		main()
+	}
+}
+
+// The real program has the size check, not only the parts tested above.
+func TestMainChecksTheSizeBeforeAskingOllama(t *testing.T) {
+	var asked atomic.Int32
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
+		http.Error(w, `{"error":"synthetic"}`, http.StatusInternalServerError)
+	}))
+	t.Cleanup(fake.Close)
+	free, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := free.Addr().String()
+	free.Close()
+
+	program := exec.Command(os.Args[0], "-test.run=^TestRunMain$")
+	program.Env = append(os.Environ(), "SYNTHETIC_RUN_MAIN=1", "BRIDGE_TOKEN="+ownerToken,
+		"BRIDGE_LAB_ID=lab-a", "BRIDGE_USER_ID=user-1", "BRIDGE_MODEL_IDS=m",
+		listenAddressVariable+"="+address, "BRIDGE_OLLAMA_URL="+fake.URL, contextTokensVariable+"=512")
+	if err := program.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { program.Process.Kill(); program.Wait() })
+
+	created := runCLI(t, "http://"+address, "", "session", "new")
+	for deadline := time.Now().Add(10 * time.Second); created.code == cli.ExitUnavailable && time.Now().Before(deadline); {
+		time.Sleep(20 * time.Millisecond)
+		created = runCLI(t, "http://"+address, "", "session", "new")
+	}
+	if created.code != cli.ExitOK {
+		t.Fatalf("the program did not start: %+v", created)
+	}
+	r := runCLI(t, "http://"+address, "r1", "send", "--session", strings.TrimSpace(created.stdout), "--model", "m", strings.Repeat("7", 1200))
+	if r.code != cli.ExitTurnFailed || !strings.Contains(r.stderr, "too long") || asked.Load() != 0 {
+		t.Fatalf("result = %+v, Ollama asked %d times; want a refusal before asking", r, asked.Load())
 	}
 }

@@ -410,3 +410,82 @@ func TestHelpGoesToStdout(t *testing.T) {
 		t.Fatalf("result = %+v", r)
 	}
 }
+
+// README: once accepted, not learning the outcome is exit 6. A lookup that
+// fails for a moment is tried again.
+func TestLookupErrorsAfterAcceptance(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		times  int // lookups that fail before one succeeds
+		want   int
+	}{
+		{"one 503", 503, 1, ExitOK},
+		{"one 500", 500, 1, ExitOK},
+		{"one 429", 429, 1, ExitOK},
+		{"503 every time", 503, 99, ExitUnresolved},
+		{"404", 404, 1, ExitUnresolved},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server, _ := newFake(t, func(w http.ResponseWriter, r *http.Request, n int) {
+				switch {
+				case n == 1:
+					writeJSON(w, http.StatusAccepted, turnJSON("accepted", ""))
+				case n <= 1+tc.times:
+					writeJSON(w, tc.status, `{"code":"synthetic","retryable":false}`)
+				default:
+					writeJSON(w, http.StatusOK, turnJSON("complete", "The 15th."))
+				}
+			})
+			if r := run(t, server.URL, "", "send", "--session", "s1", "--model", "model-a", "hi"); r.code != tc.want {
+				t.Fatalf("exit %d; want %d; stderr %q", r.code, tc.want, r.stderr)
+			}
+		})
+	}
+}
+
+// The session ID is part of the URL, and a transport error quotes the URL. A
+// token pasted there by mistake must not be printed; run checks that too.
+func TestTransportErrorDoesNotShowTheToken(t *testing.T) {
+	server := httptest.NewServer(http.NotFoundHandler())
+	url := server.URL
+	server.Close()
+	r := run(t, url, "", "show", "--session", testToken)
+	if r.code != ExitUnavailable || !strings.Contains(r.stderr, "[token]") {
+		t.Fatalf("result = %+v; want exit %d and [token] in its place", r, ExitUnavailable)
+	}
+}
+
+func TestShortLossOfContactIsSurvived(t *testing.T) {
+	server, _ := newFake(t, func(w http.ResponseWriter, r *http.Request, n int) {
+		switch n {
+		case 1:
+			writeJSON(w, http.StatusAccepted, turnJSON("accepted", ""))
+		case 2, 3:
+			panic(http.ErrAbortHandler) // drop the connection without a response
+		default:
+			writeJSON(w, http.StatusOK, turnJSON("complete", "Still here."))
+		}
+	})
+	r := run(t, server.URL, "", "send", "--session", "s1", "--model", "model-a", "hi")
+	if r.code != ExitOK || !strings.Contains(r.stdout, "Still here.") {
+		t.Fatalf("result = %+v; want exit %d and the answer", r, ExitOK)
+	}
+}
+
+func TestReplyForAnotherRequestIsIncompatible(t *testing.T) {
+	other := strings.ReplaceAll(turnJSON("complete", "Not yours."), "req-fixed", "req-other")
+	for wrongAt, want := range map[int]string{1: "the accepted turn", 2: "the looked-up turn"} {
+		server, _ := newFake(t, func(w http.ResponseWriter, r *http.Request, n int) {
+			if n < wrongAt {
+				writeJSON(w, http.StatusAccepted, turnJSON("accepted", ""))
+				return
+			}
+			writeJSON(w, http.StatusOK, other)
+		})
+		r := run(t, server.URL, "", "send", "--session", "s1", "--model", "model-a", "hi")
+		if r.code != ExitIncompatible || r.stdout != "" || !strings.Contains(r.stderr, want) {
+			t.Errorf("reply %d: result = %+v; want exit %d, no answer and %q", wrongAt, r, ExitIncompatible, want)
+		}
+	}
+}

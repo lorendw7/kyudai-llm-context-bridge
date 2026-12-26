@@ -5,12 +5,15 @@
 
 import http.server
 import json
+import os
 import sqlite3
+import tempfile
 import threading
 import types
 import unittest
+from unittest import mock
 
-from mem0_store import MIN_CONTEXT, SOURCE, Mem0Store, check_ollama, scope_key, strict_chat
+from mem0_store import MIN_CONTEXT, SOURCE, Mem0Store, check_ollama, open_mem0, scope_key, strict_chat
 from memory_types import Memory, Scope, SourceMessage, StoreUnavailable
 
 HERE = Scope("lab-a", "user-1", "s1")
@@ -93,6 +96,13 @@ class Mem0Step1Remember(Case):
         with self.assertRaises(StoreUnavailable):
             self.store.ingest(HERE, [message(1, "It is the 12th."), message(2, "explode")])
         self.assertEqual(self.store.list(HERE), [])
+
+    def test_a_failed_ingest_leaves_no_message_for_the_retry(self):
+        self.store.ingest(HERE, [message(1, "Kept.")])
+        with self.assertRaises(StoreUnavailable):
+            self.store.ingest(HERE, [message(2, "Undone."), message(3, "explode")])
+        rows = self.mem0.db.connection.execute("SELECT content FROM messages").fetchall()
+        self.assertEqual(rows, [("Kept.",)])
 
 
 class Mem0Step2Search(Case):
@@ -194,6 +204,48 @@ class Mem0DeleteTest(Case):
         self.assertEqual(len(self.store.list(OTHER)), 1)
         self.assertEqual(self.mem0.db.connection.execute("SELECT content FROM messages").fetchall(),
                          [("It is the 20th.",)])
+
+
+    def test_the_history_of_deleted_memories_goes_too(self):
+        db, delete_all = self.mem0.db.connection, self.mem0.delete_all
+        db.execute("INSERT INTO history VALUES ('gone', 0), ('kept', 0)")
+
+        def delete_and_log(**kwargs):  # like Mem0, which keeps the old text in history
+            delete_all(**kwargs)
+            db.execute("INSERT INTO history VALUES ('gone', 1)")
+        self.mem0.delete_all = delete_and_log
+        self.store.delete(HERE)
+        self.assertEqual(db.execute("SELECT * FROM history").fetchall(), [("kept", 0)])
+
+
+class OpenMem0Test(unittest.TestCase):
+    def test_no_telemetry_and_a_strict_model(self):
+        at_import = []
+        client = types.SimpleNamespace(chat=lambda **kwargs: {"message": {"content": "{}"}, "done_reason": "stop"})
+
+        class Memory:
+            @staticmethod
+            def from_config(config):
+                return types.SimpleNamespace(llm=types.SimpleNamespace(client=client))
+
+        class Package(types.ModuleType):
+            def __getattr__(self, name):  # runs when open_mem0 imports Memory
+                if name != "Memory":
+                    raise AttributeError(name)
+                at_import.append((os.environ.get("MEM0_TELEMETRY"), os.path.dirname(os.environ.get("MEM0_DIR", ""))))
+                return Memory
+
+        qdrant = types.ModuleType("qdrant_client")
+        qdrant.QdrantClient = lambda location: None
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(tempfile, "tempdir", folder), \
+                mock.patch.dict("sys.modules", mem0=Package("mem0"), qdrant_client=qdrant), \
+                mock.patch.dict("os.environ"):
+            os.environ.pop("MEM0_TELEMETRY", None)
+            os.environ.pop("MEM0_DIR", None)
+            mem0 = open_mem0("http://127.0.0.1:1", "llm", "emb", 3)
+        self.assertEqual(at_import, [("False", folder)])
+        with self.assertRaises(ValueError):  # the plain client would accept this answer
+            mem0.llm.client.chat(model="llm")
 
 
 class Mem0ScopeKeyTest(unittest.TestCase):

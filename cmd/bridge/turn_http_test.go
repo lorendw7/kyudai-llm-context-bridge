@@ -598,3 +598,54 @@ func TestTurnHTTPRoutesRequireAuthentication(t *testing.T) {
 		t.Fatal("an unauthenticated request created a turn")
 	}
 }
+
+// Cancelled turns give their places back, so a new message is accepted and the
+// turns still waiting keep their order (found on 2026-12-26).
+func TestCancelledTurnsDoNotKeepTheirPlaceInTheQueue(t *testing.T) {
+	f := newTurnHTTPFixture(t, 3, "s1", "s2", "s3", "s4", "s5")
+	submit := func(session, model string) int {
+		body := `{"schema_version":"1","request_id":"r","model_id":"` + model + `","content":"synthetic"}`
+		response, _ := f.do(t, "POST", "/v1/sessions/"+session+"/messages", ownerToken, body)
+		return response.StatusCode
+	}
+	waitFor := func(session string, want TurnState) {
+		t.Helper()
+		for limit := time.Now().Add(5 * time.Second); time.Now().Before(limit); time.Sleep(time.Millisecond) {
+			if turn, _ := f.store.GetTurn(session, "r"); turn.State == want {
+				return
+			}
+		}
+		t.Fatalf("%s never became %s", session, want)
+	}
+
+	submit("s1", "local-model-slow")
+	waitFor("s1", TurnStateGenerating)
+	for _, session := range []string{"s2", "s3", "s4"} {
+		if got := submit(session, "local-model-a"); got != http.StatusAccepted {
+			t.Fatalf("submit %s = %d", session, got)
+		}
+	}
+	f.do(t, "POST", "/v1/sessions/s2/turns/r/cancel", ownerToken, "")
+
+	if got := submit("s5", "local-model-a"); got != http.StatusAccepted {
+		t.Fatalf("submit after a cancel = %d; want 202", got)
+	}
+	var order []string
+	for len(f.executor.queue) > 0 {
+		order = append(order, (<-f.executor.queue).SessionID)
+	}
+	if !slices.Equal(order, []string{"s3", "s4", "s5"}) {
+		t.Fatalf("queue = %v; want s3, s4, s5", order)
+	}
+}
+
+// A path ending in /. or /.. is rewritten, so these could never be looked up.
+func TestDotRequestIDsAreRefused(t *testing.T) {
+	f := newTurnHTTPFixture(t, 1, "s1")
+	for _, id := range []string{".", ".."} {
+		body := `{"schema_version":"1","request_id":"` + id + `","model_id":"local-model-a","content":"synthetic"}`
+		if response, _ := f.do(t, "POST", "/v1/sessions/s1/messages", ownerToken, body); response.StatusCode != http.StatusUnprocessableEntity {
+			t.Errorf("request_id %q = %d; want 422", id, response.StatusCode)
+		}
+	}
+}

@@ -243,3 +243,32 @@ func TestNewClientAcceptsOnlyLoopbackHTTP(t *testing.T) {
 		}
 	}
 }
+
+// The conversation goes only to the checked loopback address, even when that
+// server answers with a redirect.
+func TestChatDoesNotFollowRedirects(t *testing.T) {
+	reached := false
+	other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true }))
+	defer other.Close()
+	client := fakeServer(t, func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL, http.StatusTemporaryRedirect)
+	})
+
+	_, err := client.Chat(context.Background(), "m", []ChatMessage{{Role: "user", Content: "synthetic"}}, Limits{})
+	if reached || !errors.Is(err, ErrUnexpectedStatus) {
+		t.Fatalf("redirect target reached: %v, error: %v; want false and ErrUnexpectedStatus", reached, err)
+	}
+}
+
+// The cut falls inside a three-byte character, which is dropped whole.
+func TestLongErrorTextIsCutTo200Bytes(t *testing.T) {
+	kept := strings.Repeat("a", 199)
+	client := fakeServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+		io.WriteString(w, `{"error":"`+kept+`長 and the rest"}`)
+	})
+	_, err := client.Chat(context.Background(), model, history, Limits{})
+	if !errors.Is(err, ErrUnexpectedStatus) || !strings.HasSuffix(err.Error(), "("+kept+")") {
+		t.Fatalf("error = %q, want the first 199 bytes and nothing after them", err)
+	}
+}

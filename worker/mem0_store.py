@@ -84,12 +84,17 @@ class Mem0Store:
         # One message at a time, so every memory has exactly one source. Mem0
         # still shows its model the last ten messages of the scope.
         added: list[Memory] = []
+        db = self._mem0.db.connection
+        last = db.execute("SELECT COALESCE(MAX(rowid), 0) FROM messages").fetchone()[0]
         try:
             for message in messages:
                 added.extend(self._remember(scope, message))
         except Exception as error:
             for memory in added:  # leave nothing half done
                 self._mem0.delete(memory.id)
+            with db:  # Mem0 would show its model these messages again on a retry
+                db.execute("DELETE FROM messages WHERE session_scope = ? AND rowid > ?",
+                           ("user_id=" + scope_key(scope), last))
             raise StoreUnavailable(f"Mem0 failed: {type(error).__name__}") from None
         return added
 

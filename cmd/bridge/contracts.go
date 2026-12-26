@@ -22,6 +22,12 @@ func (r CreateTurnRequest) Validate() error {
 		return errors.New("request ID is required")
 	}
 
+	// A path ending in /. or /.. is rewritten, so such a turn could not be
+	// looked up or cancelled.
+	if r.RequestID == "." || r.RequestID == ".." {
+		return errors.New("request ID must not be . or ..")
+	}
+
 	if strings.TrimSpace(r.ModelID) == "" {
 		return errors.New("model ID is required")
 	}

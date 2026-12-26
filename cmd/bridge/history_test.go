@@ -13,6 +13,7 @@ package main
 // omitted from model input.
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 )
@@ -260,5 +261,24 @@ func TestStartGeneratingAfterReplayHasCurrentMessageOnce(t *testing.T) {
 	want := []string{"m-s1-r1", "a-s1-r1", "m-s1-r2"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("model input = %v; want %v", got, want)
+	}
+}
+
+// Callers choose request IDs, so two sessions may use the same ones. Eight
+// are used because a mix-up depends on map order and could miss a single one.
+func TestSharedRequestIDsKeepTheirOwnSessionsState(t *testing.T) {
+	store := newLimitedAdmitStore(t, 2, "s1", "s2")
+	for i := range 8 {
+		id := fmt.Sprintf("r%d", i)
+		mustAdmit(t, store, "s1", id)
+		mustStartGenerating(t, store, "s1", id, syntheticDeadline)
+		if _, err := store.FailTurn("s1", id); err != nil {
+			t.Fatal(err)
+		}
+		completeTurnInStore(t, store, "s2", id)
+	}
+	mustAdmit(t, store, "s1", "now")
+	if got := startGeneratingIDs(t, store, "s1", "now"); !slices.Equal(got, []string{"m-s1-now"}) {
+		t.Fatalf("model input = %v; want only the current message, every earlier turn failed", got)
 	}
 }

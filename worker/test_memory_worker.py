@@ -10,6 +10,7 @@ import pathlib
 import subprocess
 import sys
 import threading
+import time
 import unittest
 
 import memory_worker as worker
@@ -67,6 +68,10 @@ class HTTPTest(WorkerCase):
     def test_health_is_public_and_says_nothing_else(self):
         self.assertEqual(self.raw("GET", "/health"), (200, {"status": "ok", "service": "memory-worker"}))
 
+    def test_a_second_worker_cannot_share_the_port(self):
+        with self.assertRaises(OSError):
+            worker.MemoryServer(self.server.server_address, TOKEN, self.store_class()).server_close()
+
     def test_every_operation_requires_the_secret(self):
         for operation in ("ingest", "search", "list", "delete", "unknown"):
             for headers in ({}, {"Authorization": TOKEN}, {"Authorization": "Bearer "},
@@ -83,9 +88,16 @@ class HTTPTest(WorkerCase):
 
     def test_broken_bodies_are_invalid_requests(self):
         for body in (b"", b"not json", b"[]", b"null", b'{"schema_version":"1"', b"\xff\xfe",
-                     b"[" * 100000, b'{"schema_version":"1","schema_version":"1","scope":{}}'):
+                     b"[" * 100000, json.dumps(LIST_BODY).replace("{", '{"schema_version":"1",', 1).encode()):
             with self.subTest(body[:20]):
                 self.assertEqual(self.post("list", body), (422, {"code": "invalid_request", "retryable": False}))
+
+    def test_transfer_encoding_is_refused(self):
+        body = json.dumps(LIST_BODY).encode()  # valid if only Content-Length counted
+        headers = {"Authorization": "Bearer " + TOKEN, "Content-Length": str(len(body))}
+        self.assertEqual(self.raw("POST", "/v1/list", body, headers)[0], 200)
+        self.assertEqual(self.raw("POST", "/v1/list", body, {**headers, "Transfer-Encoding": "chunked"}),
+                         (422, {"code": "invalid_request", "retryable": False}))
 
     def test_half_a_character_is_refused(self):
         self.assertEqual(self.post("ingest", ingest_body(content="\ud800"))[0], 422)
@@ -125,6 +137,7 @@ class ConcurrentTest(WorkerCase):
         for thread in threads:
             thread.start()
         self.assertTrue(self.store.entered.wait(5))
+        time.sleep(0.3)  # let the other copies arrive while the first is writing
         self.store.release.set()
         for thread in threads:
             thread.join()

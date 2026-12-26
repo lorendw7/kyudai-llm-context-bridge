@@ -320,6 +320,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 class MemoryServer(http.server.ThreadingHTTPServer):
     daemon_threads = True
+    # On Windows address reuse lets a second process listen on the same port.
+    allow_reuse_address = os.name != "nt"
+
+    def server_bind(self) -> None:
+        if os.name == "nt":
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
 
     def __init__(self, address: tuple[str, int], token: str, store: Store) -> None:
         self.token = token.encode()

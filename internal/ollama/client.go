@@ -76,12 +76,15 @@ func NewClient(baseURL string, httpClient *http.Client) (*Client, error) {
 	if ip == nil || !ip.IsLoopback() || u.Port() == "" {
 		return nil, ErrInvalidBaseURL
 	}
-	if httpClient == nil {
-		httpClient = &http.Client{}
+	own := http.Client{}
+	if httpClient != nil {
+		own = *httpClient
 	}
+	// A redirect is never followed: it could carry the prompt elsewhere.
+	own.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return &Client{
 		chatURL: "http://" + u.Host + "/api/chat",
-		http:    httpClient,
+		http:    &own,
 	}, nil
 }
 

@@ -112,13 +112,21 @@ class EmbedderTest(unittest.TestCase):
         self.status, self.reply, self.seen = 200, {}, []
 
         class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):  # where a followed redirect would arrive
+                case.seen.append((self.path, None))
+                data = json.dumps(case.reply).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
             def do_POST(self):
                 body = self.rfile.read(int(self.headers["Content-Length"]))
                 case.seen.append((self.path, json.loads(body)))
                 data = json.dumps(case.reply).encode()
                 self.send_response(case.status)
                 self.send_header("Content-Length", str(len(data)))
-                if case.status == 307:
+                if case.status // 100 == 3:
                     self.send_header("Location", "/elsewhere")
                 self.end_headers()
                 self.wfile.write(data)
@@ -149,6 +157,13 @@ class EmbedderTest(unittest.TestCase):
                 with self.assertRaises(StoreUnavailable):
                     self.embedder.embed(["a", "b"])
         self.assertTrue(all(path == "/api/embed" for path, _ in self.seen))
+
+    def test_redirects_are_not_followed(self):
+        self.reply = {"embeddings": [[1.0]]}
+        for self.status in (301, 302, 303, 307, 308):
+            with self.subTest(self.status), self.assertRaises(StoreUnavailable):
+                self.embedder.embed(["a"])
+        self.assertEqual([path for path, _ in self.seen], ["/api/embed"] * 5)
 
     def test_no_server_means_unavailable(self):
         self.server.shutdown()

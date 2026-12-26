@@ -445,10 +445,15 @@ func (c *client) wait(ctx context.Context, sessionID string, turn turnResponse) 
 			}
 			continue
 		}
-		failures = 0
 		if status != http.StatusOK {
-			return c.reportStatus(status, data)
+			c.reportStatus(status, data)
+			failures++
+			if failures < maxLookupFailures && (status >= 500 || status == http.StatusTooManyRequests) {
+				continue
+			}
+			return c.unresolved("could not look up the outcome")
 		}
+		failures = 0
 		var next turnResponse
 		if json.Unmarshal(data, &next) != nil || next.RequestID != turn.RequestID {
 			return c.incompatible("the looked-up turn does not carry this request ID")

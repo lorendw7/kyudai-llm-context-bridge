@@ -131,11 +131,33 @@ func (e *Executor) Submit(sessionID string, requestID string) error {
 		return ErrExecutorClosed
 	}
 
+	key := turnKey{SessionID: sessionID, RequestID: requestID}
 	select {
-	case e.queue <- turnKey{
-		SessionID: sessionID,
-		RequestID: requestID,
-	}:
+	case e.queue <- key:
+		return nil
+	default:
+	}
+
+	// A cancelled turn keeps its place until a worker reaches it. Take the
+	// queue out, put back only the turns still waiting, in order, and try once
+	// more. Only Submit sends, under e.mu, so putting them back cannot block.
+	var waiting []turnKey
+	for drained := false; !drained; {
+		select {
+		case queued := <-e.queue:
+			turn, exists := e.store.GetTurn(queued.SessionID, queued.RequestID)
+			if exists && turn.State == TurnStateAccepted {
+				waiting = append(waiting, queued)
+			}
+		default:
+			drained = true
+		}
+	}
+	for _, queued := range waiting {
+		e.queue <- queued
+	}
+	select {
+	case e.queue <- key:
 		return nil
 	default:
 		return ErrExecutorFull

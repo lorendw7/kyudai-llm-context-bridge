@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"strconv"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -29,19 +30,24 @@ const (
 	refuseAtTimesLimit = 2
 )
 
-// estimateTokens guesses how many tokens the model will read. A digit and a
-// non-ASCII character count as one token each, four other ASCII characters as
-// one. It is a guess: the exact count exists only after the model has read it.
+// estimateTokens guesses how many tokens the model will read. A digit counts as
+// one token, and so does a non-ASCII character outside the Latin, Greek and
+// Cyrillic scripts. Four other characters count as one, and a run of spaces as
+// a single character. It is a guess: the exact count exists only after the
+// model has read it, and Ollama refuses what a low guess lets through.
 func estimateTokens(messages []Message) int {
 	total := tokensPerRequest
 	for _, m := range messages {
-		single, other := 0, 0
+		single, other, last := 0, 0, rune(0)
 		for _, r := range m.Content {
-			if r >= utf8.RuneSelf || (r >= '0' && r <= '9') {
+			switch {
+			case r == ' ' && last == ' ': // a run of spaces is about one token
+			case r >= '0' && r <= '9', r >= utf8.RuneSelf && !unicode.In(r, unicode.Latin, unicode.Cyrillic, unicode.Greek):
 				single++
-			} else {
+			default:
 				other++
 			}
+			last = r
 		}
 		total += tokensPerMessage + single + (other+3)/4
 	}
